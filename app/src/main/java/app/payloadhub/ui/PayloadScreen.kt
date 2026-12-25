@@ -21,7 +21,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -49,6 +51,8 @@ fun PayloadScreen(snack: SnackbarHostState) {
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) scope.launch { val n = m.import(uris); if (n > 0) snack.showSnackbar(ctx.getString(R.string.not_added, n)) }
     }
+    val packages = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) Graph.packages.fromPhone(it) }
+    var adding by remember { mutableStateOf(false) }
     var asking by remember { mutableStateOf<Payload?>(null) }
     val confirm = LocalSettings.current.confirmSend
     fun check(p: Payload) { scope.launch { if (m.isElf(p) == false) doubtful = p else m.send(p) } }
@@ -60,13 +64,18 @@ fun PayloadScreen(snack: SnackbarHostState) {
     doubtful?.let { p -> Confirm(stringResource(R.string.not_elf), stringResource(R.string.not_elf_hint, console?.elfPort ?: 9021), stringResource(R.string.send_anyway), onDismiss = { doubtful = null }) { m.send(p) } }
 
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = if (place == 2) 20.dp else 12.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            SingleChoiceSegmentedButtonRow(Modifier.weight(1f)) {
-                listOf(R.string.on_phone, R.string.on_console, R.string.manager).forEachIndexed { i, t ->
-                    SegmentedButton(place == i, { place = i }, SegmentedButtonDefaults.itemShape(i, 3), icon = {}) { Text(stringResource(t), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp)) {
+            // the three names share the width evenly, so they shrink together until the longest one fits, whatever the language or text size
+            val names = listOf(R.string.on_phone, R.string.on_console, R.string.manager).map { stringResource(it) }
+            val style = MaterialTheme.typography.labelLarge
+            val measurer = rememberTextMeasurer()
+            val widest = names.maxOf { measurer.measure(it, style, softWrap = false, maxLines = 1).size.width }
+            val fit = (with(LocalDensity.current) { (maxWidth / 3 - 28.dp).toPx() } / widest).coerceIn(.4f, 1f)
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                names.forEachIndexed { i, t ->
+                    SegmentedButton(place == i, { place = i }, SegmentedButtonDefaults.itemShape(i, 3), icon = {}) { Text(t, fontSize = style.fontSize * fit, letterSpacing = style.letterSpacing * fit, maxLines = 1, softWrap = false) }
                 }
             }
-            if (place != 2) IconBtn(Icons.Outlined.Add, stringResource(R.string.add_payload)) { place = 0; pick.launch(arrayOf("*/*")) }
         }
         if (place == 2) { ManagerPane(snack); return@Column }
         if ((link.status == Status.ONLINE && link.elf != null || link.elf == true)) Text(stringResource(if (link.elf == true) R.string.elf_ready else R.string.elf_off) + "  ·  ${console?.elfPort}",
@@ -80,11 +89,20 @@ fun PayloadScreen(snack: SnackbarHostState) {
                 link.status == Status.OFFLINE -> Empty(Icons.Outlined.LinkOff, stringResource(R.string.offline), offlineHint(), stringResource(R.string.retry)) { Graph.link.retry() }
                 !searching && remote != null -> Empty(Icons.Outlined.RocketLaunch, stringResource(R.string.no_remote))
                 else -> Box(Modifier.fillMaxSize())
-            } else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp, 10.dp, 20.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            } else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp, 10.dp, 20.dp, 96.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(shown, { it.remote ?: it.id }) { p -> PayloadRow(p, session?.phase in setOf(Phase.PREPARING, Phase.SENDING), { send(p) }) }
             }
         }
-        if (onConsole) PullToRefreshBox(searching, { m.search() }, Modifier.weight(1f)) { body() } else Box(Modifier.weight(1f)) { body() }
+        Box(Modifier.weight(1f)) {
+            if (onConsole) PullToRefreshBox(searching, { m.search() }, Modifier.fillMaxSize()) { body() } else body()
+            Box(Modifier.align(Alignment.BottomEnd).padding(20.dp)) {
+                FloatingActionButton({ adding = true }, containerColor = MaterialTheme.colorScheme.primary) { Icon(Icons.Outlined.Add, stringResource(R.string.add)) }
+                DropdownMenu(adding, { adding = false }) {
+                    DropdownMenuItem({ Text(stringResource(R.string.add_payload)) }, { adding = false; place = 0; pick.launch(arrayOf("*/*")) }, leadingIcon = { Icon(Icons.Outlined.RocketLaunch, null) })
+                    DropdownMenuItem({ Text(stringResource(R.string.install_pkg)) }, { adding = false; packages.launch(arrayOf("*/*")) }, leadingIcon = { Icon(Icons.Outlined.InstallDesktop, null) })
+                }
+            }
+        }
     }
 }
 
@@ -96,7 +114,7 @@ private fun PayloadRow(p: Payload, busy: Boolean, onSend: () -> Unit) {
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (p.favorite) Icon(Icons.Rounded.Star, stringResource(R.string.favorite), Modifier.padding(end = 4.dp).size(16.dp), tint = Hue.Amber)
-                Text(p.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(p.name, style = MaterialTheme.typography.titleMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
             }
             Text(listOfNotNull(size(p.size), if (p.lastSent > 0) stringResource(R.string.last_sent, ago(ctx, p.lastSent)) else null).joinToString("  ·  "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             p.remote?.let { Text(it.substringBeforeLast('/'), style = Mono.copy(fontSize = MaterialTheme.typography.labelSmall.fontSize), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.StartEllipsis) }

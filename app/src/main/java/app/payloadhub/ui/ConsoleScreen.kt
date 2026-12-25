@@ -61,7 +61,7 @@ fun LinkBar(onClick: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text(c.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val state = when (link.status) {
-                    Status.ONLINE -> if (speeds.isNotEmpty()) size(speeds.values.sum()) + "/s" else stringResource(R.string.connected)
+                    Status.ONLINE -> if (speeds.values.sum() > 0) size(speeds.values.sum()) + "/s" else stringResource(R.string.connected)
                     Status.OFFLINE -> stringResource(if (link.elf == true) R.string.only_loader else R.string.offline)
                     else -> stringResource(R.string.connecting)
                 }

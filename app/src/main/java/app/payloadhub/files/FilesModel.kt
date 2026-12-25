@@ -281,9 +281,9 @@ class FilesModel(private val ctx: Context, private val scope: CoroutineScope, pr
     }
 
     /** Permission to read the file later, so the queue can go on after the app restarts. */
-    private fun keep(u: Uri) { runCatching { ctx.contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION) } }
+    fun keep(u: Uri) { runCatching { ctx.contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION) } }
 
-    private fun info(u: Uri): Pair<String, Long>? = runCatching {
+    fun info(u: Uri): Pair<String, Long>? = runCatching {
         ctx.contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)!!.use {
             it.moveToFirst()
             val size = if (it.isNull(1)) ctx.contentResolver.openAssetFileDescriptor(u, "r")!!.use { d -> d.length } else it.getLong(1)

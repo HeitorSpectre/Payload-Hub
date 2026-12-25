@@ -16,8 +16,8 @@ android {
         applicationId = "app.payloadhub"
         minSdk = 29
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.0.1"
+        versionCode = 3
+        versionName = "1.0.2"
         buildConfigField("String", "UPDATES", "\"" + (findProperty("updates") ?: "https://api.github.com/repos/HeitorSpectre/Payload-Hub/releases/latest") + "\"")
     }
     androidResources { localeFilters += listOf("en", "pt", "fr", "es") }

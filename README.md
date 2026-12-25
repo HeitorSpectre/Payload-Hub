@@ -27,7 +27,7 @@ Keep the phone and the PS5 on the same Wi-Fi.
 </tr>
 <tr>
 <td align="center"><img src="docs/media.png" alt="Media tab"><br><b>4. Screenshots and videos</b><br>Tap a game to see its captures.</td>
-<td align="center"><img src="docs/files.png" alt="Files tab"><br><b>5. Files</b><br>Hold a file to copy, move, rename or delete it.</td>
+<td align="center"><img src="docs/files.png" alt="Files tab"><br><b>5. Files</b><br>Hold a file to copy, move, rename or delete it. Tap + to send files or install a PKG (needs nexHEN, etaHEN, OnionHEN, HyperHEN or PKG Manager on the PS5).</td>
 <td align="center"><img src="docs/queue.png" alt="Queue tab"><br><b>6. Queue</b><br>Transfers carry on in the background.</td>
 </tr>
 </table>

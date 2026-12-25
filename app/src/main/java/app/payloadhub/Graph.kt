@@ -10,6 +10,7 @@ import app.payloadhub.core.Wifi
 import app.payloadhub.files.FilesModel
 import app.payloadhub.media.Gallery
 import app.payloadhub.payload.Manager
+import app.payloadhub.payload.Packages
 import app.payloadhub.payload.Payloads
 import app.payloadhub.transfer.TransferEngine
 import java.io.File
@@ -40,6 +41,7 @@ object Graph {
     lateinit var payloads: Payloads private set
     lateinit var files: FilesModel private set
     lateinit var manager: Manager private set
+    lateinit var packages: Packages private set
     lateinit var updater: Updater private set
 
     fun start(app: Application) {
@@ -54,6 +56,7 @@ object Graph {
         manager = Manager(app, scope, link) { wifi.network.value?.openConnection(it) ?: it.openConnection() }
         updater = Updater(app, scope, BuildConfig.UPDATES)
         files = FilesModel(app, scope, link, transfers, prefs)
+        packages = Packages(app, scope, link, wifi, transfers, files, prefs)
     }
 }
 

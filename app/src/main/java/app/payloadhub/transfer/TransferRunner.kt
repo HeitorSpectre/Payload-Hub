@@ -42,6 +42,7 @@ class TransferRunner(private val connect: () -> FtpClient, private val local: Lo
                     if (t.deleteSource) source.delete(t.src)
                 }
                 Kind.DOWNLOAD -> toPhone(t, progress)
+                Kind.INSTALL -> {} // nothing to move: the file is already there
             }
         } finally {
             close()

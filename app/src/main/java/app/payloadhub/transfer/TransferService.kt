@@ -105,13 +105,15 @@ class TransferService : Service() {
         val total = active.sumOf { it.size } + before
         val done = active.sumOf { it.done } + before
         val speed = Graph.transfers.speeds.value.values.sum()
-        val text = listOfNotNull("${size(done)} / ${size(total)}", if (speed > 0) size(speed) + "/s" else null, if (speed > 0) getString(R.string.time_left, span((total - done) / speed)) else null).joinToString("  ·  ")
+        val running = active.firstOrNull { it.state == State.RUNNING }
+        val installing = running?.takeIf { active.none { it.state == State.RUNNING && !it.installing } }
+        val text = if (installing != null) (installing.percent?.let { getString(R.string.installing_n, it) } ?: getString(R.string.installing)) else listOfNotNull("${size(done)} / ${size(total)}", if (speed > 0) size(speed) + "/s" else null, if (speed > 0) getString(R.string.time_left, span((total - done) / speed)) else null).joinToString("  ·  ")
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(active.firstOrNull { it.state == State.RUNNING }?.name ?: getString(R.string.queue))
+            .setContentTitle(running?.name ?: getString(R.string.queue))
             .setContentText(text)
             .setSubText(if (active.size > 1) resources.getQuantityString(R.plurals.files_left, active.size, active.size) else null)
-            .setProgress(1000, if (total > 0) (done * 1000 / total).toInt() else 0, total == 0L)
+            .setProgress(1000, if (installing != null) (installing.percent ?: 0) * 10 else if (total > 0) (done * 1000 / total).toInt() else 0, if (installing != null) installing.percent == null else total == 0L)
             .setCategory(Notification.CATEGORY_PROGRESS).setVisibility(Notification.VISIBILITY_PUBLIC)
             .addAction(action(PAUSE, R.string.pause))
             .apply { if (Build.VERSION.SDK_INT >= 31) setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE) }
@@ -129,7 +131,7 @@ class TransferService : Service() {
         when {
             paused > 0 -> b.setContentTitle(getString(R.string.transfers_paused)).setContentText(resources.getQuantityString(R.plurals.files_left, paused, paused)).addAction(action(RESUME, R.string.resume))
             failed.isNotEmpty() -> b.setContentTitle(if (failed.size == 1) failed[0].name else getString(R.string.n_failed, failed.size)).setContentText(reason(this, failed[0].error)).addAction(action(RESUME, R.string.retry))
-            else -> b.setContentTitle(if (done.size == 1) done[0].name else getString(R.string.n_done, done.size)).setContentText(getString(R.string.done) + "  ·  " + size(done.sumOf { it.size }))
+            else -> b.setContentTitle(if (done.size == 1) done[0].name else getString(R.string.n_done, done.size)).setContentText(getString(if (done.all { it.install && it.confirmed }) R.string.pkg_done else if (done.all { it.install }) R.string.pkg_requested else R.string.done) + "  ·  " + size(done.sumOf { it.size }))
         }
         return b.build()
     }

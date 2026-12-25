@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.layout.LocalPinnableContainer
 import app.payloadhub.Graph
 import app.payloadhub.R
 import app.payloadhub.core.*
@@ -58,28 +59,50 @@ private class Dragger(val list: LazyListState, val move: (Int, Int) -> Unit) {
     var offset by mutableFloatStateOf(0f)
     /** Where the layout must show the line before the next move counts. */
     private var expected: Int? = null
+    /** The last direction of the finger. */
+    private var way = 0f
 
-    fun start(step: Int) { id = step; offset = 0f; expected = null }
+    fun start(step: Int) { id = step; offset = 0f; expected = null; way = 0f }
     fun stop() { id = null; offset = 0f; expected = null }
 
-    fun drag(dy: Float, first: Int) {
-        offset += dy
-        val info = list.layoutInfo
-        val cur = info.visibleItemsInfo.find { it.key == "s$id" } ?: return
+    private fun lines() = list.layoutInfo.visibleItemsInfo.filter { (it.key as? String)?.startsWith("s") == true }
+
+    fun drag(dy: Float) { offset += dy; if (dy != 0f) way = dy; settle() }
+
+    private fun settle() {
+        val lines = lines()
+        val cur = lines.find { it.key == "s$id" } ?: return
         if (expected != null && cur.index != expected) return
         expected = null
-        val top = cur.offset + offset
-        val middle = top + cur.size / 2
-        val over = info.visibleItemsInfo.find { (it.key as? String)?.startsWith("s") == true && it.index != cur.index && middle >= it.offset && middle <= it.offset + it.size }
-        if (over != null) {
-            offset += if (over.index > cur.index) cur.offset - (over.offset + over.size - cur.size) else cur.offset - over.offset
-            expected = over.index
-            // keeps the screen still when the first visible line is one of the two
-            list.requestScrollToItem(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset)
-            move(id!!, over.index - first)
-        } else if (dy > 0 && top + cur.size > info.viewportEndOffset - info.afterContentPadding) offset += list.dispatchRawDelta(dy.coerceAtLeast(8f))
-        else if (dy < 0 && top < info.viewportStartOffset) offset += list.dispatchRawDelta(dy.coerceAtMost(-8f))
+        val over = Reorder.target(Span(cur.index, cur.offset, cur.size), offset, lines.map { Span(it.index, it.offset, it.size) }) ?: return
+        offset += if (over.index > cur.index) cur.offset - (over.start + over.size - cur.size) else cur.offset - over.start
+        expected = over.index
+        // keeps the screen still when the first visible line is one of the two
+        list.requestScrollToItem(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset)
+        move(id!!, over.index - FIRST)
     }
+
+    /** Called for every frame while a line is held: near an edge the list goes on by itself, even with the finger still. */
+    fun edge(count: Int) {
+        val info = list.layoutInfo
+        val cur = lines().find { it.key == "s$id" }
+        // a tall neighbour can push the place of the line off the screen: the list follows until it shows again
+        if (cur == null) { offset += list.dispatchRawDelta(if (way < 0) -24f else 24f); settle(); return }
+        val top = cur.offset + offset
+        // half a line before the edge is close enough: the finger cannot go much further
+        val near = cur.size / 2f
+        val below = top + cur.size + near - info.viewportEndOffset; val above = info.viewportStartOffset + near - top
+        val step = when {
+            below > 0 && way > 0 && cur.index - FIRST < count - 1 -> (below / 6).coerceIn(3f, 24f)
+            above > 0 && way < 0 && cur.index > FIRST -> -(above / 6).coerceIn(3f, 24f)
+            else -> return
+        }
+        offset += list.dispatchRawDelta(step)
+        settle()
+    }
+
+    /** The place of the first line in the list on screen: the title comes before it. */
+    private companion object { const val FIRST = 1 }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -139,6 +162,8 @@ fun ColumnScope.ManagerPane(snack: SnackbarHostState) {
     }
     val list = rememberLazyListState()
     val dragger = remember(list) { Dragger(list, m::move) }
+    val count by rememberUpdatedState(v.steps.size)
+    LaunchedEffect(dragger.id != null) { while (dragger.id != null) { withFrameNanos {}; dragger.edge(count) } }
     PullToRefreshBox(v.loading, { m.refresh() }, Modifier.weight(1f).padding(top = 10.dp)) {
         LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp)) {
             item("autoload") {
@@ -152,9 +177,12 @@ fun ColumnScope.ManagerPane(snack: SnackbarHostState) {
             }
             itemsIndexed(v.steps, { _, x -> "s${x.id}" }) { i, step ->
                 val held = dragger.id == step.id
+                val pin = LocalPinnableContainer.current
+                // while held, the line outlives being off the screen; otherwise the finger would lose it
+                if (held) DisposableEffect(pin) { val p = pin?.pin(); onDispose { p?.release() } }
                 Box(Modifier.zIndex(if (held) 1f else 0f).then(if (held || LocalSettings.current.reduceMotion) Modifier else Modifier.animateItem()).graphicsLayer { if (held) { translationY = dragger.offset; shadowElevation = 12f } }.padding(top = 8.dp)) {
                     StepRow(i, step, names[step.key], v.steps.size, held, Modifier.pointerInput(step.id) {
-                        detectVerticalDragGestures({ dragger.start(step.id) }, { dragger.stop() }, { dragger.stop() }) { change, dy -> change.consume(); dragger.drag(dy, 1) }
+                        detectVerticalDragGestures({ dragger.start(step.id) }, { dragger.stop() }, { dragger.stop() }) { change, dy -> change.consume(); dragger.drag(dy) }
                     }, { changing = step }, { after = step.id; newDelay = true })
                 }
             }
@@ -183,7 +211,8 @@ fun ColumnScope.ManagerPane(snack: SnackbarHostState) {
             }
         }
     }
-    if (v.dirty) Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+    // it waits for the finger to let go: it takes room from the list, more in some languages than in others
+    if (v.dirty && dragger.id == null) Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
         FlowRow(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.unsaved), Modifier.weight(1f).widthIn(min = 120.dp))
             TextButton({ m.discard() }, enabled = free) { Text(stringResource(R.string.discard)) }

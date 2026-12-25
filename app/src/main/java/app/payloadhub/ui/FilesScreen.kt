@@ -52,6 +52,7 @@ fun FilesScreen(toPayloads: () -> Unit) {
     var addMenu by remember { mutableStateOf(false) }
     val scrolls = remember { mutableMapOf<String, LazyListState>() }
     val upload = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) m.upload(it) }
+    val packages = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) Graph.packages.fromPhone(it) }
     val folder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { if (it != null) m.uploadFolder(it) }
     val selecting = s.selected.isNotEmpty()
     fun go(path: String) { query = null; m.open(path) }
@@ -106,6 +107,7 @@ fun FilesScreen(toPayloads: () -> Unit) {
                 DropdownMenu(addMenu, { addMenu = false }) {
                     DropdownMenuItem({ Text(stringResource(R.string.upload_files)) }, { addMenu = false; upload.launch(arrayOf("*/*")) }, leadingIcon = { Icon(Icons.Outlined.UploadFile, null) })
                     DropdownMenuItem({ Text(stringResource(R.string.upload_folder)) }, { addMenu = false; folder.launch(null) }, leadingIcon = { Icon(Icons.Outlined.DriveFolderUpload, null) })
+                    DropdownMenuItem({ Text(stringResource(R.string.install_pkg)) }, { addMenu = false; packages.launch(arrayOf("*/*")) }, leadingIcon = { Icon(Icons.Outlined.InstallDesktop, null) })
                     DropdownMenuItem({ Text(stringResource(R.string.new_folder)) }, { addMenu = false; naming = "" }, leadingIcon = { Icon(Icons.Outlined.CreateNewFolder, null) })
                 }
             }
@@ -133,12 +135,20 @@ private fun Crumbs(path: String, modifier: Modifier, go: (String) -> Unit) {
     val still = LocalSettings.current.reduceMotion
     LaunchedEffect(path, scroll.maxValue) { if (still) scroll.scrollTo(scroll.maxValue) else scroll.animateScrollTo(scroll.maxValue) }
     val parts = path.split('/').filter { it.isNotEmpty() }
-    Row(modifier.horizontalScroll(scroll).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    val root = stringResource(R.string.root_folder)
+    Row(modifier.horizontalScroll(scroll).padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         (0..parts.size).forEach { i ->
             val here = i == parts.size
-            if (i > 1) Text("/", color = MaterialTheme.colorScheme.outline, style = Mono)
-            Text(if (i == 0) "/" else parts[i - 1], Modifier.clip(MaterialTheme.shapes.extraSmall).clickable(!here, role = Role.Button) { go("/" + parts.take(i).joinToString("/")) }.padding(horizontal = 6.dp, vertical = 14.dp),
-                style = Mono, color = if (here) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            if (i > 0) Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.outline)
+            val back = if (here) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
+            val ink = if (here) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary
+            // the touch area is taller than the button drawn inside it
+            Box(Modifier.heightIn(min = 48.dp).clip(MaterialTheme.shapes.small).clickable(!here, role = Role.Button) { go("/" + parts.take(i).joinToString("/")) }, contentAlignment = Alignment.Center) {
+                Row(Modifier.heightIn(min = 36.dp).clip(MaterialTheme.shapes.small).background(back).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (i == 0) Icon(Icons.Outlined.Home, root, Modifier.size(20.dp), tint = ink)
+                    else Text(parts[i - 1], style = Mono, color = ink, maxLines = 1)
+                }
+            }
         }
     }
 }
@@ -182,6 +192,8 @@ private fun SelectionBar(s: FilesState, all: () -> Unit, rename: () -> Unit, del
             DropdownMenu(menu, { menu = false }) {
                 if (one != null) DropdownMenuItem({ Text(stringResource(R.string.rename)) }, { menu = false; rename() }, leadingIcon = { Icon(Icons.Outlined.DriveFileRenameOutline, null) })
                 if (one != null && !one.isDir && one.name.substringAfterLast('.').lowercase() in setOf("elf", "bin")) DropdownMenuItem({ Text(stringResource(R.string.send_payload)) }, { menu = false; send() }, leadingIcon = { Icon(Icons.Outlined.RocketLaunch, null) })
+                val chosen = s.entries.filter { it.name in s.selected }
+                if (chosen.isNotEmpty() && chosen.all { !it.isDir && it.name.endsWith(".pkg", true) }) DropdownMenuItem({ Text(stringResource(R.string.install_pkg)) }, { menu = false; Graph.packages.fromConsole(s.path, chosen); m.select(emptySet()) }, leadingIcon = { Icon(Icons.Outlined.InstallDesktop, null) })
                 DropdownMenuItem({ Text(stringResource(R.string.select_all)) }, { menu = false; all() }, leadingIcon = { Icon(Icons.Outlined.SelectAll, null) })
             }
         }

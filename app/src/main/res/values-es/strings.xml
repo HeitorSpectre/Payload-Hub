@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="payloads">Payloads</string>
-    <string name="media">Multimedia</string>
+    <string name="media">Galería</string>
     <string name="files">Archivos</string>
     <string name="queue">Transferencias</string>
     <string name="back">Atrás</string>
@@ -98,6 +98,26 @@
     <string name="sort">Ordenar</string>
     <string name="refresh">Actualizar</string>
     <string name="shortcuts">Accesos directos</string>
+    <string name="root_folder">Carpeta raíz</string>
+    <string name="install_pkg">Instalar PKG</string>
+    <string name="send_install">Enviar e instalar</string>
+    <string name="pkg_checking">Leyendo los paquetes y buscando el instalador…</string>
+    <string name="pkg_game">Juego o aplicación</string>
+    <string name="pkg_patch">Actualización</string>
+    <string name="pkg_extra">Contenido adicional</string>
+    <string name="pkg_rejected">Archivos que no son PKG y quedan fuera: %1$d</string>
+    <string name="pkg_by">Instalador: %1$s</string>
+    <string name="pkg_choose">¿Cuál debe instalarlo?</string>
+    <string name="pkg_out_of_reach">%1$s solo instala paquetes de la carpeta %2$s. Mueve el PKG allí o elige otro instalador.</string>
+    <string name="pkg_no_percent">Este instalador no informa del porcentaje, solo de cuándo termina. El PKG se queda en la PS5.</string>
+    <string name="pkg_simple">Este instalador no informa del progreso. Tras el envío, sigue la instalación en la PS5.</string>
+    <string name="pkg_delete">Borrar después el PKG de la PS5</string>
+    <string name="pkg_delete_hint">Libera espacio al terminar la instalación. El juego se queda.</string>
+    <string name="pkg_requested">Instalación solicitada. Síguela en la PS5</string>
+    <string name="pkg_done">Instalado</string>
+    <string name="installing_n">Instalando: %1$d%%</string>
+    <string name="err_no_installer">Ningún instalador de paquetes respondió en la PS5. El más sencillo es PKG Manager: ábrelo desde Payload Manager. nexHEN también tiene uno. En etaHEN, OnionHEN y HyperHEN, activa Direct Package Installer en los ajustes. Después inténtalo de nuevo.</string>
+    <string name="err_unknown_install">La PS5 ya no muestra esta instalación. Comprueba en la consola si el juego está ahí.</string>
     <string name="bad_name">Este nombre no se puede usar</string>
     <string name="name_taken">Ya existe algo con este nombre</string>
     <string name="delete_files">¿Eliminar %1$d elementos?</string>
@@ -150,6 +170,8 @@
     <string name="err_phone_file">El teléfono ya no permite leer este archivo. Añádelo de nuevo.</string>
     <string name="err_image">No se pudo convertir esta imagen</string>
     <string name="cancel_transfer">¿Cancelar esta transferencia?</string>
+    <string name="cancel_goes_on">Este instalador no se puede detener desde aquí. La app deja de seguirlo y la PS5 continúa instalando.</string>
+    <string name="cancel_keeps">El PKG se queda en la PS5.</string>
     <string name="cancel_transfer_hint">Lo que ya se copió se descartará.</string>
     <string name="keep_going">No cancelar</string>
     <string name="settings">Ajustes</string>
@@ -228,7 +250,7 @@
     <string name="move_down">Bajar</string>
     <string name="take_out">Quitar de la lista</string>
     <string name="not_installed">No está instalado en la PS5</string>
-    <string name="unsaved">Lista aún sin guardar</string>
+    <string name="unsaved">Sin guardar</string>
     <string name="discard">Descartar</string>
     <string name="list_saved">Lista guardada en la PS5</string>
     <string name="not_kept">la PS5 no guardó la lista</string>

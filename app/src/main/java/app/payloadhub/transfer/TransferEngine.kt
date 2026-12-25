@@ -13,7 +13,10 @@ import app.payloadhub.Store
 import app.payloadhub.core.Consoles
 import app.payloadhub.core.FtpClient
 import app.payloadhub.core.FtpError
+import app.payloadhub.core.InstallRefused
+import app.payloadhub.core.Installer
 import app.payloadhub.core.Paths
+import app.payloadhub.core.PkgInstaller
 import app.payloadhub.core.Wifi
 import app.payloadhub.media.Jxr
 import java.io.File
@@ -47,6 +50,7 @@ object Fail {
     const val NETWORK = "network"; const val MISSING = "missing"; const val CHANGED = "changed"
     const val CONSOLE_FULL = "console-full"; const val PHONE_FULL = "phone-full"; const val NO_CONSOLE = "no-console"
     const val PHONE_FILE = "phone-file"; const val IMAGE = "image"
+    const val NO_INSTALLER = "no-installer"; const val UNKNOWN_INSTALL = "unknown-install"
 }
 
 @Serializable
@@ -133,9 +137,11 @@ class TransferEngine(private val ctx: Context, private val scope: CoroutineScope
     fun setParallel(n: Int) { _parallel.value = n.coerceIn(1, 3); save(); while (workers.size > _parallel.value) requeueLowest() ; pump() }
 
     fun pause(id: Long) { update(id) { if (it.active) it.copy(state = State.PAUSED) else it }; stop(id); pump() }
-    fun resume(id: Long) { update(id) { if (it.state == State.PAUSED || it.state == State.FAILED) it.copy(state = State.QUEUED, error = null) else it }; pump() }
+    fun resume(id: Long) { update(id) { if (it.state == State.PAUSED || it.state == State.FAILED) again(it) else it }; pump() }
     fun pauseAll() { _items.value.filter { it.active }.forEach { t -> update(t.id) { it.copy(state = State.PAUSED) }; stop(t.id) } }
-    fun resumeAll() { _items.value = _items.value.map { if (it.state == State.PAUSED || it.state == State.FAILED) it.copy(state = State.QUEUED, error = null) else it }; save(); pump() }
+    fun resumeAll() { _items.value = _items.value.map { if (it.state == State.PAUSED || it.state == State.FAILED) again(it) else it }; save(); pump() }
+    /** After a lost connection the installer may still be working, so it is asked how it is going instead of asked to install again. */
+    private fun again(t: Transfer) = t.copy(state = State.QUEUED, error = null, asked = t.asked && (t.state == State.PAUSED || t.error == Fail.NETWORK))
     fun clearFinished() { _items.value = _items.value.filter { it.state != State.DONE }; save() }
 
     fun setPriority(id: Long, p: Priority) {
@@ -156,7 +162,13 @@ class TransferEngine(private val ctx: Context, private val scope: CoroutineScope
         if (t.state != State.DONE) scope.launch(Dispatchers.IO) {
             t.localUri?.let(::discard)
             val c = consoles.find(t.consoleId)
-            if (t.kind != Kind.DOWNLOAD && t.done > 0 && c != null) {
+            if (t.install && c != null) {
+                val refused = t.state == State.FAILED && t.error != Fail.NETWORK && t.error != Fail.UNKNOWN_INSTALL
+                val stopped = !t.asked || refused || runCatching { installer(c).cancel(t.installer ?: Installer.NEXHEN, t.dst) }.getOrDefault(false)
+                // a package that came from the phone leaves with its transfer, unless the console may still be reading it
+                if (stopped && t.sent && t.kind == Kind.UPLOAD) runCatching { FtpClient(c.host, c.ftpPort, wifi.sockets).connect().use { it.delete(t.dst) }; changed.tryEmit(Paths.parent(t.dst)) }
+            }
+            if (t.kind != Kind.DOWNLOAD && !t.sent && t.done > 0 && c != null) {
                 delay(500) // the server closes the file when it notices the lost connection
                 runCatching { FtpClient(c.host, c.ftpPort, wifi.sockets).connect().use { it.delete(t.dst + TransferRunner.PART) } }
             }
@@ -241,12 +253,16 @@ class TransferEngine(private val ctx: Context, private val scope: CoroutineScope
                     w.runner = runner
                     w.movedAt = SystemClock.elapsedRealtime()
                     currentCoroutineContext().ensureActive()
-                    runner.run(ready) { w.done.set(it); w.movedAt = SystemClock.elapsedRealtime() }
-                    publish(ready)
-                    null
+                    if (!ready.sent) {
+                        runner.run(ready) { w.done.set(it); w.movedAt = SystemClock.elapsedRealtime() }
+                        publish(ready)
+                    }
+                    if (ready.install) install(ready, installer(c), c, w) else null
                 }
             } catch (e: FtpError) {
                 when { e.missing -> Fail.MISSING; e.noSpace -> Fail.CONSOLE_FULL; else -> e.text.ifBlank { Fail.NETWORK } }
+            } catch (e: InstallRefused) {
+                e.text
             } catch (_: SourceChanged) {
                 Fail.CHANGED
             } catch (_: PhoneFull) {
@@ -276,10 +292,48 @@ class TransferEngine(private val ctx: Context, private val scope: CoroutineScope
         }
     }
 
+    private fun installer(c: app.payloadhub.core.Console) = PkgInstaller(c.host, sockets = wifi.sockets) { wifi.network.value?.openConnection(it) ?: it.openConnection() }
+
+    /** Asks the console to install a package that is already there and follows it to the end. */
+    private suspend fun install(t: Transfer, i: PkgInstaller, c: app.payloadhub.core.Console, w: Worker): String? {
+        suspend fun note(change: (Transfer) -> Transfer) = withContext(Dispatchers.Main) { update(t.id, change) }
+        w.done.set(t.size)
+        note { it.copy(sent = true, done = it.size, installing = true) }
+        val by: Installer
+        var id = t.installId
+        if (t.asked) by = t.installer ?: Installer.NEXHEN
+        else {
+            val here = i.find()
+            // another one may have taken its place since the owner chose
+            by = t.installer?.takeIf { it in here } ?: here.firstOrNull { it.takes(t.dst) } ?: return Fail.NO_INSTALLER
+            // etaHEN may install it even when the answer gets lost, and it cannot be asked about it later
+            if (by == Installer.ETAHEN) note { it.copy(asked = true, installer = by) }
+            id = i.install(by, t.dst, t.size)
+            note { it.copy(asked = true, installer = by, installId = id, percent = if (by.progress) 0 else null) }
+        }
+        if (by == Installer.ETAHEN) return null
+        if (by.staged) {
+            val job = currentCoroutineContext()
+            if (id.isEmpty() || !i.follow(id) { job.ensureActive(); w.movedAt = SystemClock.elapsedRealtime() }) return null
+        } else while (true) {
+            currentCoroutineContext().ensureActive()
+            w.movedAt = SystemClock.elapsedRealtime()
+            val q = i.status(by, t.dst) ?: return Fail.UNKNOWN_INSTALL
+            if (q.failed) { runCatching { i.cancel(by, t.dst) }; throw InstallRefused(q.message.ifBlank { "?" }) }
+            if (q.handed) return null
+            if (q.done) break
+            note { if (it.percent == q.percent) it else it.copy(percent = q.percent) }
+            delay(1_500)
+        }
+        note { it.copy(percent = 100.takeIf { by.progress }, confirmed = true) }
+        if (t.deleteAfter && by.frees) runCatching { FtpClient(c.host, c.ftpPort, wifi.sockets).connect().use { it.delete(t.dst) } }
+        return null
+    }
+
     private fun finish(id: Long, w: Worker, error: String?) {
         workers.remove(id)
         _speeds.value -= id
-        update(id) { it.copy(state = if (error == null) State.DONE else State.FAILED, error = error, done = if (error == null) it.size else w.done.get()) }
+        update(id) { it.copy(installing = false, state = if (error == null) State.DONE else State.FAILED, error = error, done = if (error == null) it.size else w.done.get()) }
         val t = _items.value.find { it.id == id }
         if (t != null) ended.tryEmit(t)
         if (t != null && error == null) {

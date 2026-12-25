@@ -88,6 +88,7 @@ private fun Root() {
     viewing?.let { key -> Viewer(key, snack) { viewing = null }; return }
 
     BackHandler(tab != Tab.PAYLOADS) { tab = Tab.PAYLOADS }
+    InstallDialog()
     Scaffold(
         topBar = { LinkBar { focus.clearFocus(); consoles = true } },
         snackbarHost = { SnackbarHost(snack) },
@@ -102,7 +103,7 @@ private fun Root() {
                         label = {
                             // five names have to fit side by side, so very large text stops growing here
                             val d = androidx.compose.ui.platform.LocalDensity.current
-                            CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, d.fontScale.coerceAtMost(1.15f))) { Text(stringResource(label), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                            CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, d.fontScale.coerceAtMost(1.15f * (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp / 360f).coerceAtMost(1f)))) { Text(stringResource(label), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                         })
                 }
             }

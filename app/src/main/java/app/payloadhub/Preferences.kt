@@ -34,6 +34,7 @@ data class Settings(
     val thumbs: Int = 1,
     val autoplay: Boolean = true,
     val confirmSend: Boolean = false,
+    val pkgDelete: Boolean = true,
 )
 
 class Preferences(private val ctx: Context) {
