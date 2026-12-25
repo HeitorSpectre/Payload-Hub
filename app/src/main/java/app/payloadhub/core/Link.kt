@@ -1,0 +1,204 @@
+package app.payloadhub.core
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
+import app.payloadhub.Store
+import java.io.File
+import java.io.IOException
+import java.net.Inet4Address
+import java.net.InetSocketAddress
+import java.util.UUID
+import javax.net.SocketFactory
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class Console(val id: String, val name: String, val host: String, val ftpPort: Int = 2121, val elfPort: Int = 9021)
+
+@Serializable
+data class ConsoleList(val all: List<Console> = emptyList(), val selected: String? = null) {
+    val current get() = all.find { it.id == selected } ?: all.firstOrNull()
+}
+
+class Consoles(ctx: Context) {
+    private val store = Store(File(ctx.filesDir, "consoles.json"), ConsoleList.serializer(), ConsoleList())
+    private val _state = MutableStateFlow(store.read())
+    val state: StateFlow<ConsoleList> = _state.asStateFlow()
+    val current get() = _state.value.current
+    fun find(id: String) = _state.value.all.find { it.id == id }
+
+    fun save(c: Console) = set { l -> l.copy(all = if (l.all.any { it.id == c.id }) l.all.map { if (it.id == c.id) c else it } else l.all + c, selected = c.id) }
+    fun select(id: String) = set { it.copy(selected = id) }
+    fun remove(id: String) = set { l -> l.copy(all = l.all.filter { it.id != id }, selected = l.selected.takeIf { it != id }) }
+    fun newId() = UUID.randomUUID().toString()
+
+    private fun set(change: (ConsoleList) -> ConsoleList) { _state.value = change(_state.value); store.write(_state.value) }
+}
+
+/** Keeps sockets on the Wi-Fi even when it has no internet and the phone would rather use mobile data. */
+class Wifi(ctx: Context) {
+    private val cm = ctx.getSystemService(ConnectivityManager::class.java)
+    private val _network = MutableStateFlow<Network?>(null)
+    val network: StateFlow<Network?> = _network.asStateFlow()
+    val sockets: SocketFactory get() = _network.value?.socketFactory ?: SocketFactory.getDefault()
+
+    init {
+        val request = NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build()
+        cm.registerNetworkCallback(request, object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) { _network.value = network }
+            override fun onLost(network: Network) { if (_network.value == network) _network.value = null }
+        })
+    }
+
+    fun address(): String? = _network.value?.let { cm.getLinkProperties(it) }?.linkAddresses?.map { it.address }?.filterIsInstance<Inet4Address>()?.firstOrNull()?.hostAddress
+
+    data class Found(val host: String, val elf: Boolean)
+
+    /** Looks at every address next to the phone's for something that answers like an FTP server. */
+    suspend fun scan(ftpPort: Int, elfPort: Int, progress: (Float) -> Unit, found: (Found) -> Unit) = coroutineScope {
+        val own = address() ?: return@coroutineScope
+        val base = own.substringBeforeLast('.')
+        val gate = Semaphore(40)
+        var done = 0
+        (1..254).map { "$base.$it" }.filter { it != own }.forEach { host ->
+            launch {
+                val hit = gate.withPermit {
+                    withContext(Dispatchers.IO) {
+                        if (!open(host, ftpPort, 900)) null
+                        else runCatching { FtpClient(host, ftpPort, sockets, 3_000).connect(2_000).close() }.getOrNull()?.let { Found(host, elfAlive(host, elfPort)) }
+                    }
+                }
+                progress(++done / 253f)
+                if (hit != null) found(hit)
+            }
+        }
+    }
+
+    private fun open(host: String, port: Int, timeout: Int) = runCatching { sockets.createSocket().use { it.connect(InetSocketAddress(host, port), timeout) } }.isSuccess
+
+    /** elfldr answers an empty payload with an error line and runs nothing, so this is a safe question. */
+    fun elfAlive(host: String, port: Int): Boolean = runCatching {
+        sockets.createSocket().use { s ->
+            s.connect(InetSocketAddress(host, port), 2_500)
+            s.soTimeout = 2_500
+            s.shutdownOutput()
+            runCatching { s.getInputStream().read() }
+        }
+    }.isSuccess
+}
+
+/** A few FTP connections kept open and shared by the screens. */
+class FtpPool(private val max: Int, private val make: () -> FtpClient) {
+    private class Idle(val c: FtpClient, val since: Long)
+    private val idle = ArrayDeque<Idle>()
+    private val gate = Semaphore(max)
+
+    /** Cancelling the caller closes the connection, so a stuck read never holds the screen. */
+    suspend fun <T> use(block: (FtpClient) -> T): T = gate.withPermit { run(block) }
+
+    /** For small reads: gives up while waiting in line, but finishes what it began and keeps the connection. */
+    suspend fun <T> finish(block: (FtpClient) -> T): T = gate.withPermit { withContext(NonCancellable) { run(block) } }
+
+    private suspend fun <T> run(block: (FtpClient) -> T): T = coroutineScope {
+        var client: FtpClient? = null
+        var finished = false
+        val guard = launch(Dispatchers.Unconfined, CoroutineStart.UNDISPATCHED) {
+            try { awaitCancellation() } finally { if (!finished) client?.close() }
+        }
+        try {
+            withContext(Dispatchers.IO) {
+                val c = take().also { client = it }
+                block(c).also { finished = true; give(c) }
+            }
+        } catch (e: FtpError) {
+            finished = true
+            client?.let(::give)
+            throw e
+        } finally {
+            if (!finished) client?.close()
+            finished = true
+            guard.cancelAndJoin()
+        }
+    }
+
+    private fun take(): FtpClient {
+        while (true) {
+            val i = synchronized(idle) { idle.removeLastOrNull() } ?: return make()
+            if (i.c.broken) continue
+            if (System.currentTimeMillis() - i.since < 4_000 || runCatching { i.c.noop() }.isSuccess) return i.c
+            i.c.close()
+        }
+    }
+
+    private fun give(c: FtpClient) { if (!c.broken) synchronized(idle) { idle.addLast(Idle(c, System.currentTimeMillis())) } }
+    fun clear() = synchronized(idle) { idle.forEach { it.c.close() }; idle.clear() }
+}
+
+enum class Status { NONE, CONNECTING, ONLINE, OFFLINE }
+data class LinkState(val status: Status = Status.NONE, val elf: Boolean? = null)
+
+/** Watches the selected console while the app is on screen. */
+class Link(scope: CoroutineScope, private val wifi: Wifi, private val consoles: Consoles) {
+    private val _state = MutableStateFlow(LinkState())
+    val state: StateFlow<LinkState> = _state.asStateFlow()
+    val visible = MutableStateFlow(false)
+    private val poke = Channel<Unit>(Channel.CONFLATED)
+    private fun pool(max: Int) = FtpPool(max) { client(consoles.current ?: throw IOException("No console")) }
+    val files = pool(2)
+    val media = pool(4)
+
+    fun client(c: Console): FtpClient = FtpClient(c.host, c.ftpPort, wifi.sockets).connect()
+
+    init {
+        scope.launch {
+            combine(consoles.state.map { it.current }.distinctUntilChanged(), wifi.network, visible) { c, _, v -> c to v }.collectLatest { (c, v) ->
+                files.clear(); media.clear()
+                if (c == null) { _state.value = LinkState(); return@collectLatest }
+                if (!v) return@collectLatest
+                if (_state.value.status != Status.ONLINE) _state.value = LinkState(Status.CONNECTING)
+                var fails = 0
+                while (true) {
+                    val ok = try { files.use { it.noop() }; true } catch (_: IOException) { false }
+                    if (ok) {
+                        fails = 0
+                        val was = _state.value
+                        _state.value = LinkState(Status.ONLINE, was.elf)
+                        if (was.elf != true) _state.value = LinkState(Status.ONLINE, elf(c))
+                    } else if (++fails >= 2 || _state.value.status != Status.ONLINE) {
+                        _state.value = LinkState(Status.OFFLINE, elf(c)) // payloads can still be sent without the FTP
+                    }
+                    withTimeoutOrNull(if (ok) 10_000 else 4_000) { poke.receive() }
+                }
+            }
+        }
+    }
+
+    private suspend fun elf(c: Console) = withContext(Dispatchers.IO) { wifi.elfAlive(c.host, c.elfPort) }
+
+    fun retry() { if (_state.value.status == Status.OFFLINE) _state.value = LinkState(Status.CONNECTING); poke.trySend(Unit) }
+    fun elfAnswered(ok: Boolean) { _state.value = _state.value.copy(elf = ok) }
+    val sockets get() = wifi.sockets
+    val console get() = consoles.current
+}

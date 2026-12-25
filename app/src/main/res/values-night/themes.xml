@@ -1,0 +1,4 @@
+<resources>
+    <color name="shell">#0B0D12</color>
+    <style name="Hub" parent="android:Theme.Material.NoActionBar"><item name="android:windowBackground">@color/shell</item></style>
+</resources>

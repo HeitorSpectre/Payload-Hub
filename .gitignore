@@ -1,0 +1,8 @@
+.gradle/
+build/
+local.properties
+.cxx/
+.idea/
+keys/
+.kotlin/
+build.log

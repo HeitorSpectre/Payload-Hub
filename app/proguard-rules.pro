@@ -1,0 +1,1 @@
+-keep class app.payloadhub.media.Jxr { native <methods>; }
