@@ -39,6 +39,8 @@
     <string name="connected">Conectado</string>
     <string name="offline">O console não responde</string>
     <string name="offline_hint">Veja se o PS5 está ligado, se o FTP está ativo e se o celular está no mesmo Wi-Fi.</string>
+    <string name="other_network">O celular é %1$s e o PS5 é %2$s: estão em redes diferentes. Conecte o celular ao mesmo Wi-Fi do PS5.</string>
+    <string name="phone_address">Este celular: %1$s</string>
     <string name="elf_ready">elfldr pronto</string>
     <string name="elf_off">elfldr não responde</string>
     <string name="remove_console">Remover este console?</string>
@@ -184,6 +186,11 @@
     <string name="cache_hint">%1$s no celular, para abrir a galeria mais rápido</string>
     <string name="about">Sobre</string>
     <string name="version">Versão</string>
+    <string name="app_update">Atualização do app</string>
+    <string name="update_check">Procurar</string>
+    <string name="update_checking">Procurando versão nova…</string>
+    <string name="update_latest">Você já tem a versão mais nova</string>
+    <string name="update_failed">Não foi possível acessar o GitHub. Veja a conexão com a internet.</string>
     <string name="licenses">Licenças de código aberto</string>
     <string name="all_captures">Todas as capturas</string>
     <string name="notify_done">Avisar quando terminar</string>

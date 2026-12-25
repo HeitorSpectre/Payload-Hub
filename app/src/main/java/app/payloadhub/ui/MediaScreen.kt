@@ -156,7 +156,7 @@ fun MediaScreen(snack: SnackbarHostState, open: (String) -> Unit) {
         }
         PullToRefreshBox(s.loading, { g.refresh() }, Modifier.weight(1f)) {
             when {
-                shown.isEmpty() && (s.error || link.status == Status.OFFLINE) -> Empty(Icons.Outlined.LinkOff, stringResource(R.string.media_failed), stringResource(R.string.offline_hint), stringResource(R.string.retry)) { Graph.link.retry(); g.refresh() }
+                shown.isEmpty() && (s.error || link.status == Status.OFFLINE) -> Empty(Icons.Outlined.LinkOff, stringResource(R.string.media_failed), offlineHint(), stringResource(R.string.retry)) { Graph.link.retry(); g.refresh() }
                 shown.isEmpty() && s.loaded && !s.loading -> Empty(Icons.Outlined.PhotoLibrary, stringResource(R.string.no_media), stringResource(R.string.no_media_hint))
                 game == null -> Shelf(s.items, games, shelf) { kind = 0; picked = emptyList(); game = it }
                 else -> {

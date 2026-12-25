@@ -40,6 +40,7 @@ object Graph {
     lateinit var payloads: Payloads private set
     lateinit var files: FilesModel private set
     lateinit var manager: Manager private set
+    lateinit var updater: Updater private set
 
     fun start(app: Application) {
         ctx = app
@@ -51,6 +52,7 @@ object Graph {
         gallery = Gallery(app, scope, link)
         payloads = Payloads(app, scope, link)
         manager = Manager(app, scope, link) { wifi.network.value?.openConnection(it) ?: it.openConnection() }
+        updater = Updater(app, scope, BuildConfig.UPDATES)
         files = FilesModel(app, scope, link, transfers, prefs)
     }
 }

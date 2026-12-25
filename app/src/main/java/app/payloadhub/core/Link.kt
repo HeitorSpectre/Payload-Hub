@@ -9,13 +9,16 @@ import app.payloadhub.Store
 import java.io.File
 import java.io.IOException
 import java.net.Inet4Address
+import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.Socket
 import java.util.UUID
 import javax.net.SocketFactory
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
@@ -62,7 +65,16 @@ class Wifi(ctx: Context) {
     private val cm = ctx.getSystemService(ConnectivityManager::class.java)
     private val _network = MutableStateFlow<Network?>(null)
     val network: StateFlow<Network?> = _network.asStateFlow()
-    val sockets: SocketFactory get() = _network.value?.socketFactory ?: SocketFactory.getDefault()
+    val sockets: SocketFactory get() = _network.value?.let(::WifiSockets) ?: SocketFactory.getDefault()
+
+    /** Some VPN apps forbid choosing the network; then the phone's own route is the only one left. */
+    private class WifiSockets(private val n: Network) : SocketFactory() {
+        override fun createSocket(): Socket = Socket().also { s -> try { n.bindSocket(s) } catch (_: IOException) { } }
+        override fun createSocket(host: String, port: Int): Socket = createSocket().apply { connect(InetSocketAddress(host, port)) }
+        override fun createSocket(host: String, port: Int, from: InetAddress, fromPort: Int): Socket = createSocket().apply { bind(InetSocketAddress(from, fromPort)); connect(InetSocketAddress(host, port)) }
+        override fun createSocket(host: InetAddress, port: Int): Socket = createSocket().apply { connect(InetSocketAddress(host, port)) }
+        override fun createSocket(host: InetAddress, port: Int, from: InetAddress, fromPort: Int): Socket = createSocket().apply { bind(InetSocketAddress(from, fromPort)); connect(InetSocketAddress(host, port)) }
+    }
 
     init {
         val request = NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build()
@@ -76,24 +88,35 @@ class Wifi(ctx: Context) {
 
     data class Found(val host: String, val elf: Boolean)
 
-    /** Looks at every address next to the phone's for something that answers like an FTP server. */
+    /**
+     * Looks at every address next to the phone's for a PS5: its FTP or its payload loader. The first round is quick;
+     * the second waits longer, because on a weak Wi-Fi the first packets to a device are often lost.
+     */
     suspend fun scan(ftpPort: Int, elfPort: Int, progress: (Float) -> Unit, found: (Found) -> Unit) = coroutineScope {
         val own = address() ?: return@coroutineScope
         val base = own.substringBeforeLast('.')
-        val gate = Semaphore(40)
+        val left = (1..254).map { "$base.$it" }.filterTo(LinkedHashSet()) { it != own }
         var done = 0
-        (1..254).map { "$base.$it" }.filter { it != own }.forEach { host ->
-            launch {
-                val hit = gate.withPermit {
-                    withContext(Dispatchers.IO) {
-                        if (!open(host, ftpPort, 900)) null
-                        else runCatching { FtpClient(host, ftpPort, sockets, 3_000).connect(2_000).close() }.getOrNull()?.let { Found(host, elfAlive(host, elfPort)) }
+        val total = left.size * 2f
+        for ((timeout, together) in listOf(1_200 to 40, 4_000 to 64)) {
+            val gate = Semaphore(together)
+            coroutineScope {
+                left.toList().forEach { host ->
+                    launch {
+                        val hit = gate.withPermit { withContext(Dispatchers.IO) { look(host, ftpPort, elfPort, timeout) } }
+                        progress(++done / total)
+                        if (hit != null) { left -= host; found(hit) }
                     }
                 }
-                progress(++done / 253f)
-                if (hit != null) found(hit)
             }
+            done = (total / 2).toInt()
         }
+    }
+
+    private suspend fun look(host: String, ftpPort: Int, elfPort: Int, timeout: Int): Found? = coroutineScope {
+        val elf = async { open(host, elfPort, timeout) }
+        val ftp = open(host, ftpPort, timeout) && (1..2).any { runCatching { FtpClient(host, ftpPort, sockets, 6_000).connect(6_000).close() }.isSuccess }
+        if (ftp || elf.await()) Found(host, elf.await()) else null
     }
 
     private fun open(host: String, port: Int, timeout: Int) = runCatching { sockets.createSocket().use { it.connect(InetSocketAddress(host, port), timeout) } }.isSuccess
@@ -101,7 +124,7 @@ class Wifi(ctx: Context) {
     /** elfldr answers an empty payload with an error line and runs nothing, so this is a safe question. */
     fun elfAlive(host: String, port: Int): Boolean = runCatching {
         sockets.createSocket().use { s ->
-            s.connect(InetSocketAddress(host, port), 2_500)
+            s.connect(InetSocketAddress(host, port), 5_000)
             s.soTimeout = 2_500
             s.shutdownOutput()
             runCatching { s.getInputStream().read() }

@@ -41,7 +41,7 @@ class FtpClient(
         private set
     private var useList = false
 
-    fun connect(connectTimeoutMs: Int = 5_000): FtpClient = apply {
+    fun connect(connectTimeoutMs: Int = 9_000): FtpClient = apply {
         guard {
             control.connect(InetSocketAddress(host, port), connectTimeoutMs)
             control.soTimeout = timeoutMs

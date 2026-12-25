@@ -92,6 +92,22 @@ fun SettingsScreen(onConsoles: () -> Unit) {
         }
         Group(R.string.about) {
             Line(stringResource(R.string.version), remember { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName })
+            val u by Graph.updater.state.collectAsStateWithLifecycle()
+            val busy = u is UpdateState.Checking || u is UpdateState.Downloading
+            Line(stringResource(R.string.app_update), when (val x = u) {
+                UpdateState.Idle -> null
+                UpdateState.Checking -> stringResource(R.string.update_checking)
+                UpdateState.Latest -> stringResource(R.string.update_latest)
+                is UpdateState.Available -> stringResource(R.string.update_ready, x.update.version) + "  ·  " + size(x.update.size)
+                is UpdateState.Downloading -> stringResource(R.string.getting, (x.progress * 100).toInt())
+                is UpdateState.Ready -> stringResource(R.string.update_ready, x.update.version)
+                is UpdateState.Failed -> stringResource(R.string.update_failed)
+            }) {
+                FilledTonalButton({ Graph.updater.next() }, enabled = !busy) {
+                    Text(stringResource(when (u) { is UpdateState.Available, is UpdateState.Downloading -> R.string.update; is UpdateState.Ready -> R.string.install; is UpdateState.Failed -> R.string.retry; else -> R.string.update_check }))
+                }
+            }
+            (u as? UpdateState.Downloading)?.let { LinearProgressIndicator({ it.progress }, Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) }
             Line(stringResource(R.string.licenses), null, Modifier.clickable(role = Role.Button) { licenses = true })
         }
     }

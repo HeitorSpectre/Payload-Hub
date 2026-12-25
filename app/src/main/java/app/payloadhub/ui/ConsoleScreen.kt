@@ -74,6 +74,19 @@ fun LinkBar(onClick: () -> Unit) {
     }
 }
 
+/** Says what is wrong when it can be known: no Wi-Fi, or the phone and the PS5 on different networks. */
+@Composable
+fun offlineHint(): String {
+    val network by Graph.wifi.network.collectAsStateWithLifecycle()
+    val own = remember(network) { Graph.wifi.address() }
+    val ps5 = Graph.consoles.current?.host
+    return when {
+        network == null -> stringResource(R.string.no_wifi)
+        own != null && ps5 != null && own.substringBeforeLast('.') != ps5.substringBeforeLast('.') -> stringResource(R.string.other_network, own, ps5)
+        else -> stringResource(R.string.offline_hint)
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ConsoleScreen(canClose: Boolean, onClose: () -> Unit) {
@@ -112,7 +125,8 @@ fun ConsoleScreen(canClose: Boolean, onClose: () -> Unit) {
                 Button({ scan++ }, Modifier.weight(1f).heightIn(min = 48.dp), enabled = !running && network != null) { Text(stringResource(R.string.find_console)) }
                 OutlinedButton({ typedHost = ""; editing = "" }, Modifier.weight(1f).heightIn(min = 48.dp)) { Text(stringResource(R.string.add_console)) }
             }
-            if (network == null) Text(stringResource(R.string.no_wifi), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val own = remember(network) { Graph.wifi.address() }
+            Text(if (network == null) stringResource(R.string.no_wifi) else stringResource(R.string.phone_address, own ?: "–"), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
             if (running) {
                 LinearProgressIndicator({ progress }, Modifier.fillMaxWidth())
                 Text(stringResource(R.string.finding), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)

@@ -39,6 +39,8 @@
     <string name="connected">Conectada</string>
     <string name="offline">La consola no responde</string>
     <string name="offline_hint">Comprueba que la PS5 esté encendida, que el servidor FTP esté activo y que el teléfono esté en el mismo Wi-Fi.</string>
+    <string name="other_network">El teléfono es %1$s y la PS5 es %2$s: están en redes distintas. Conecta el teléfono al mismo Wi-Fi que la PS5.</string>
+    <string name="phone_address">Este teléfono: %1$s</string>
     <string name="elf_ready">elfldr listo</string>
     <string name="elf_off">elfldr no responde</string>
     <string name="remove_console">¿Quitar esta consola?</string>
@@ -184,6 +186,11 @@
     <string name="cache_hint">%1$s en el teléfono, para abrir la galería más rápido</string>
     <string name="about">Acerca de</string>
     <string name="version">Versión</string>
+    <string name="app_update">Actualización de la aplicación</string>
+    <string name="update_check">Buscar</string>
+    <string name="update_checking">Buscando una versión nueva…</string>
+    <string name="update_latest">Tienes la versión más reciente</string>
+    <string name="update_failed">No se pudo acceder a GitHub. Comprueba la conexión a internet.</string>
     <string name="licenses">Licencias de código abierto</string>
     <string name="all_captures">Todas las capturas</string>
     <string name="notify_done">Avisar al terminar</string>

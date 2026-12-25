@@ -40,6 +40,8 @@
     <string name="connected">Connected</string>
     <string name="offline">No answer from the console</string>
     <string name="offline_hint">Check that the PS5 is on, the FTP server is running and the phone is on the same Wi-Fi.</string>
+    <string name="other_network">The phone is %1$s and the PS5 is %2$s: they are on different networks. Connect the phone to the same Wi-Fi as the PS5.</string>
+    <string name="phone_address">This phone: %1$s</string>
     <string name="elf_ready">elfldr ready</string>
     <string name="elf_off">elfldr not answering</string>
     <string name="remove_console">Remove this console?</string>
@@ -185,6 +187,11 @@
     <string name="cache_hint">%1$s on the phone, to open the gallery faster</string>
     <string name="about">About</string>
     <string name="version">Version</string>
+    <string name="app_update">App update</string>
+    <string name="update_check">Check</string>
+    <string name="update_checking">Looking for a new version…</string>
+    <string name="update_latest">You have the latest version</string>
+    <string name="update_failed">Could not reach GitHub. Check the internet connection.</string>
     <string name="licenses">Open source licenses</string>
     <string name="all_captures">All captures</string>
     <string name="notify_done">Tell me when transfers finish</string>

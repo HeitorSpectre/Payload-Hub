@@ -77,7 +77,7 @@ fun PayloadScreen(snack: SnackbarHostState) {
         val body: @Composable () -> Unit = {
             if (shown.isEmpty()) when {
                 !onConsole -> Empty(Icons.Outlined.RocketLaunch, stringResource(R.string.no_payloads), stringResource(R.string.no_payloads_hint), stringResource(R.string.add_payload)) { pick.launch(arrayOf("*/*")) }
-                link.status == Status.OFFLINE -> Empty(Icons.Outlined.LinkOff, stringResource(R.string.offline), stringResource(R.string.offline_hint), stringResource(R.string.retry)) { Graph.link.retry() }
+                link.status == Status.OFFLINE -> Empty(Icons.Outlined.LinkOff, stringResource(R.string.offline), offlineHint(), stringResource(R.string.retry)) { Graph.link.retry() }
                 !searching && remote != null -> Empty(Icons.Outlined.RocketLaunch, stringResource(R.string.no_remote))
                 else -> Box(Modifier.fillMaxSize())
             } else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp, 10.dp, 20.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

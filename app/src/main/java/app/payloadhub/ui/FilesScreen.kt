@@ -88,7 +88,7 @@ fun FilesScreen(toPayloads: () -> Unit) {
             PullToRefreshBox(s.loading && s.entries.isEmpty(), { m.refresh() }, Modifier.fillMaxSize()) {
                 when {
                     link.status == Status.OFFLINE && s.entries.isEmpty() || s.error == FilesModel.NETWORK && s.entries.isEmpty() ->
-                        Empty(Icons.Outlined.LinkOff, stringResource(R.string.offline), stringResource(R.string.offline_hint), stringResource(R.string.retry)) { Graph.link.retry(); m.refresh() }
+                        Empty(Icons.Outlined.LinkOff, stringResource(R.string.offline), offlineHint(), stringResource(R.string.retry)) { Graph.link.retry(); m.refresh() }
                     s.error == FilesModel.MISSING -> Empty(Icons.Outlined.FolderOff, stringResource(R.string.folder_missing), s.path)
                     s.error != null && s.entries.isEmpty() -> Empty(Icons.Outlined.ErrorOutline, stringResource(R.string.console_said, s.error!!), s.path, stringResource(R.string.retry)) { m.refresh() }
                     shown.isEmpty() && !s.loading -> Empty(Icons.Outlined.FolderOpen, stringResource(if (query.isNullOrBlank()) R.string.empty_folder else R.string.nothing_found))
