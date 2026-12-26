@@ -73,6 +73,12 @@ fun SettingsScreen(onConsoles: () -> Unit) {
             Toggle(R.string.autoplay, null, s.autoplay) { v -> p.set { it.copy(autoplay = v) } }
             Line(stringResource(R.string.cache), stringResource(R.string.cache_hint, size(cache))) { TextButton({ Graph.gallery.clearCache { cleared++ } }, enabled = cache > 0) { Text(stringResource(R.string.clear)) } }
         }
+        Group(R.string.unpack) {
+            val saved by Graph.unpacker.passwords.list.collectAsStateWithLifecycle()
+            var bank by rememberSaveable { mutableStateOf(false) }
+            Line(stringResource(R.string.passwords), stringResource(R.string.passwords_n, saved.size), Modifier.clickable(role = Role.Button) { bank = true })
+            if (bank) PasswordsDialog { bank = false }
+        }
         Group(R.string.files) {
             Line(stringResource(R.string.start_folder), s.startFolder, Modifier.clickable(role = Role.Button) { folder = true })
             Toggle(R.string.show_hidden, R.string.show_hidden_hint, s.hidden) { v -> p.set { it.copy(hidden = v) } }

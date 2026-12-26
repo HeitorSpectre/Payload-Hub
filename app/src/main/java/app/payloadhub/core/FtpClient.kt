@@ -40,6 +40,7 @@ class FtpClient(
     @Volatile var broken = false
         private set
     private var useList = false
+    private var noCwd = false
 
     fun connect(connectTimeoutMs: Int = 9_000): FtpClient = apply {
         guard {
@@ -58,14 +59,20 @@ class FtpClient(
     fun noop() { expect(send("NOOP"), 200..299) }
 
     fun list(path: String): List<Entry> {
+        // some versions of ftpsrv ignore the path and always list the current folder, so go there first
+        val at = if (noCwd) " $path" else try { expect(send("CWD $path"), 200..299); "" } catch (e: FtpError) {
+            if (e.code !in 500..504) throw e
+            noCwd = true
+            " $path"
+        }
         val lines = if (useList) null else try {
-            readLines("MLSD $path")
+            readLines("MLSD$at")
         } catch (e: FtpError) {
             if (e.code !in 500..504) throw e
             useList = true
             null
         }
-        return (lines?.mapNotNull(::parseMlsd) ?: readLines("LIST $path").mapNotNull(::parseList))
+        return (lines?.mapNotNull(::parseMlsd) ?: readLines("LIST$at").mapNotNull(::parseList))
             .filter { it.name != "." && it.name != ".." }
     }
 

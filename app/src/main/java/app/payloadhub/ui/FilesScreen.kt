@@ -53,6 +53,7 @@ fun FilesScreen(toPayloads: () -> Unit) {
     val scrolls = remember { mutableMapOf<String, LazyListState>() }
     val upload = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) m.upload(it) }
     val packages = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) Graph.packages.fromPhone(it) }
+    val archives = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) Graph.unpacker.fromPhone(it) }
     val folder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { if (it != null) m.uploadFolder(it) }
     val selecting = s.selected.isNotEmpty()
     fun go(path: String) { query = null; m.open(path) }
@@ -108,6 +109,7 @@ fun FilesScreen(toPayloads: () -> Unit) {
                     DropdownMenuItem({ Text(stringResource(R.string.upload_files)) }, { addMenu = false; upload.launch(arrayOf("*/*")) }, leadingIcon = { Icon(Icons.Outlined.UploadFile, null) })
                     DropdownMenuItem({ Text(stringResource(R.string.upload_folder)) }, { addMenu = false; folder.launch(null) }, leadingIcon = { Icon(Icons.Outlined.DriveFolderUpload, null) })
                     DropdownMenuItem({ Text(stringResource(R.string.install_pkg)) }, { addMenu = false; packages.launch(arrayOf("*/*")) }, leadingIcon = { Icon(Icons.Outlined.InstallDesktop, null) })
+                    DropdownMenuItem({ Text(stringResource(R.string.unpack)) }, { addMenu = false; archives.launch(arrayOf("*/*")) }, leadingIcon = { Icon(Icons.Outlined.FolderZip, null) })
                     DropdownMenuItem({ Text(stringResource(R.string.new_folder)) }, { addMenu = false; naming = "" }, leadingIcon = { Icon(Icons.Outlined.CreateNewFolder, null) })
                 }
             }
@@ -194,6 +196,7 @@ private fun SelectionBar(s: FilesState, all: () -> Unit, rename: () -> Unit, del
                 if (one != null && !one.isDir && one.name.substringAfterLast('.').lowercase() in setOf("elf", "bin")) DropdownMenuItem({ Text(stringResource(R.string.send_payload)) }, { menu = false; send() }, leadingIcon = { Icon(Icons.Outlined.RocketLaunch, null) })
                 val chosen = s.entries.filter { it.name in s.selected }
                 if (chosen.isNotEmpty() && chosen.all { !it.isDir && it.name.endsWith(".pkg", true) }) DropdownMenuItem({ Text(stringResource(R.string.install_pkg)) }, { menu = false; Graph.packages.fromConsole(s.path, chosen); m.select(emptySet()) }, leadingIcon = { Icon(Icons.Outlined.InstallDesktop, null) })
+                if (chosen.any { !it.isDir && Archives.isArchive(it.name) } && chosen.all { !it.isDir && (Archives.isArchive(it.name) || it.name.endsWith(".pkg", true)) }) DropdownMenuItem({ Text(stringResource(R.string.unpack)) }, { menu = false; Graph.unpacker.fromConsole(s.path, chosen, s.entries); m.select(emptySet()) }, leadingIcon = { Icon(Icons.Outlined.FolderZip, null) })
                 DropdownMenuItem({ Text(stringResource(R.string.select_all)) }, { menu = false; all() }, leadingIcon = { Icon(Icons.Outlined.SelectAll, null) })
             }
         }

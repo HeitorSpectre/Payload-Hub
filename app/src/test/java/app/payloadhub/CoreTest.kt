@@ -150,4 +150,19 @@ class CoreTest {
         val q = listOf(t(Kind.UPLOAD, "", "").copy(id = 1), t(Kind.UPLOAD, "", "").copy(id = 2, priority = Priority.HIGH), t(Kind.UPLOAD, "", "").copy(id = 0, state = State.PAUSED))
         assertEquals(2L, Queue.next(q)!!.id)
     }
+
+    @Test fun listsTheRightFolderOnEveryServer() {
+        java.io.File(ftp.root, "data/one").mkdirs(); java.io.File(ftp.root, "data/one/a.bin").writeText("a"); java.io.File(ftp.root, "data/two").mkdirs(); java.io.File(ftp.root, "data/two/b.bin").writeText("b")
+        for ((deaf, noCwd) in listOf(false to false, true to false, false to true)) {
+            ftp.deaf = deaf; ftp.noCwd = noCwd
+            app.payloadhub.core.FtpClient("127.0.0.1", ftp.port).connect().use { c ->
+                assertEquals("$deaf $noCwd", listOf("a.bin"), c.list("/data/one").map { it.name })
+                assertEquals("$deaf $noCwd", listOf("b.bin"), c.list("/data/two").map { it.name })
+                assertEquals("$deaf $noCwd", listOf("one", "two"), c.list("/data").map { it.name }.sorted())
+                assertEquals(1L, c.size("/data/one/a.bin"))
+                val e = runCatching { c.list("/data/none") }.exceptionOrNull()
+                assertTrue("$deaf $noCwd $e", e is app.payloadhub.core.FtpError && e.missing)
+            }
+        }
+    }
 }

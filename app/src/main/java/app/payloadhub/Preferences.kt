@@ -35,6 +35,8 @@ data class Settings(
     val autoplay: Boolean = true,
     val confirmSend: Boolean = false,
     val pkgDelete: Boolean = true,
+    val unpackClean: Boolean = true,
+    val unpackPlace: String = "/data/homebrew",
 )
 
 class Preferences(private val ctx: Context) {

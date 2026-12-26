@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -30,12 +31,17 @@ fun QueueScreen() {
     val parallel by e.parallel.collectAsStateWithLifecycle()
     var cancelling by remember { mutableStateOf<Transfer?>(null) }
     cancelling?.let { t -> Confirm(stringResource(R.string.cancel_transfer), stringResource(when { t.asked && t.state != State.FAILED && t.installer?.progress == false -> R.string.cancel_goes_on; t.kind == Kind.INSTALL -> R.string.cancel_keeps; else -> R.string.cancel_transfer_hint }), stringResource(R.string.cancel), dismiss = stringResource(R.string.keep_going), onDismiss = { cancelling = null }) { e.cancel(t.id) } }
-    if (items.isEmpty()) { Empty(Icons.Outlined.SwapVert, stringResource(R.string.no_transfers), stringResource(R.string.no_transfers_hint)); return }
+    val jobs by Graph.unpacker.jobs.collectAsStateWithLifecycle()
+    if (items.isEmpty() && jobs.isEmpty()) { Empty(Icons.Outlined.SwapVert, stringResource(R.string.no_transfers), stringResource(R.string.no_transfers_hint)); return }
     val sorted = remember(items) { items.sortedWith(compareBy({ when (it.state) { State.RUNNING -> 0; State.FAILED -> 1; State.QUEUED -> 2; State.PAUSED -> 3; State.DONE -> 4 } }, { if (it.state == State.DONE) -it.id else it.priority.ordinal.toLong() }, { it.id })) }
     val active = items.filter { it.active }
     val still = LocalSettings.current.reduceMotion
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp, 14.dp, 20.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item("head") {
+    // a new order goes on top: show it, it may be asking for a password
+    val list = rememberLazyListState(); val newest = jobs.firstOrNull()?.id
+    LaunchedEffect(newest) { if (newest != null) list.scrollToItem(0) }
+    LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(20.dp, 14.dp, 20.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(jobs, { "job" + it.id }) { JobRow(it, if (still) Modifier else Modifier.animateItem()) }
+        if (items.isNotEmpty() || jobs.any { it.over }) item("head") {
             Column {
                 if (active.isNotEmpty()) {
                     val left = active.sumOf { it.size - it.done }; val v = speeds.values.sum()
@@ -45,7 +51,7 @@ fun QueueScreen() {
                 FlowRow(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (active.isNotEmpty()) AssistChip({ e.pauseAll() }, { Text(stringResource(R.string.pause_all)) })
                     if (items.any { it.state == State.PAUSED || it.state == State.FAILED }) AssistChip({ e.resumeAll() }, { Text(stringResource(R.string.resume_all)) })
-                    if (items.any { it.state == State.DONE }) AssistChip({ e.clearFinished() }, { Text(stringResource(R.string.clear_finished)) })
+                    if (items.any { it.state == State.DONE } || jobs.any { it.over }) AssistChip({ e.clearFinished(); Graph.unpacker.clearFinished() }, { Text(stringResource(R.string.clear_finished)) })
                     var menu by remember { mutableStateOf(false) }
                     Box {
                         AssistChip({ menu = true }, { Text(stringResource(R.string.at_once) + ": $parallel") }, trailingIcon = { Icon(Icons.Outlined.ExpandMore, null, Modifier.size(18.dp)) })

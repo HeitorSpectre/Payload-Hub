@@ -6,3 +6,4 @@ local.properties
 keys/
 .kotlin/
 build.log
+console/out/

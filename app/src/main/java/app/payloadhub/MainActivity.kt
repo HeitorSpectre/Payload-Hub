@@ -70,7 +70,9 @@ private fun Root() {
 
     LaunchedEffect(Unit) { MainActivity.goTo.collect { if (it != null) { tab = it; consoles = false; viewing = null; MainActivity.goTo.value = null } } }
     LaunchedEffect(Unit) { Graph.files.messages.collect { (id, args) -> snack.currentSnackbarData?.dismiss(); snack.showSnackbar(ctx.getString(id, *args.toTypedArray())) } }
+    val work by Graph.unpacker.jobs.collectAsStateWithLifecycle()
     val active = transfers.count { it.active }
+    val waiting = active + work.count { it.active || it.state == "password" }
     val view = androidx.compose.ui.platform.LocalView.current
     val stayOn = LocalSettings.current.keepScreen && active > 0
     DisposableEffect(stayOn) { view.keepScreenOn = stayOn; onDispose { view.keepScreenOn = false } }
@@ -89,6 +91,7 @@ private fun Root() {
 
     BackHandler(tab != Tab.PAYLOADS) { tab = Tab.PAYLOADS }
     InstallDialog()
+    UnpackDialog()
     Scaffold(
         topBar = { LinkBar { focus.clearFocus(); consoles = true } },
         snackbarHost = { SnackbarHost(snack) },
@@ -99,7 +102,7 @@ private fun Root() {
                     Triple(Tab.PAYLOADS, Icons.Outlined.RocketLaunch, R.string.payloads), Triple(Tab.MEDIA, Icons.Outlined.PhotoLibrary, R.string.media),
                     Triple(Tab.FILES, Icons.Outlined.Folder, R.string.files), Triple(Tab.QUEUE, Icons.Outlined.SwapVert, R.string.queue_short), Triple(Tab.SETTINGS, Icons.Outlined.Settings, R.string.settings),
                 ).forEach { (t, icon, label) ->
-                    NavigationBarItem(tab == t, { focus.clearFocus(); tab = t }, { BadgedBox({ if (t == Tab.QUEUE && active > 0) Badge { Text("$active") } }) { Icon(icon, null) } },
+                    NavigationBarItem(tab == t, { focus.clearFocus(); tab = t }, { BadgedBox({ if (t == Tab.QUEUE && waiting > 0) Badge { Text("$waiting") } }) { Icon(icon, null) } },
                         label = {
                             // five names have to fit side by side, so very large text stops growing here
                             val d = androidx.compose.ui.platform.LocalDensity.current

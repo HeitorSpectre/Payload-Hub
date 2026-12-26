@@ -52,6 +52,7 @@ fun PayloadScreen(snack: SnackbarHostState) {
         if (uris.isNotEmpty()) scope.launch { val n = m.import(uris); if (n > 0) snack.showSnackbar(ctx.getString(R.string.not_added, n)) }
     }
     val packages = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) Graph.packages.fromPhone(it) }
+    val archives = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) Graph.unpacker.fromPhone(it) }
     var adding by remember { mutableStateOf(false) }
     var asking by remember { mutableStateOf<Payload?>(null) }
     val confirm = LocalSettings.current.confirmSend
@@ -100,6 +101,7 @@ fun PayloadScreen(snack: SnackbarHostState) {
                 DropdownMenu(adding, { adding = false }) {
                     DropdownMenuItem({ Text(stringResource(R.string.add_payload)) }, { adding = false; place = 0; pick.launch(arrayOf("*/*")) }, leadingIcon = { Icon(Icons.Outlined.RocketLaunch, null) })
                     DropdownMenuItem({ Text(stringResource(R.string.install_pkg)) }, { adding = false; packages.launch(arrayOf("*/*")) }, leadingIcon = { Icon(Icons.Outlined.InstallDesktop, null) })
+                    DropdownMenuItem({ Text(stringResource(R.string.unpack)) }, { adding = false; archives.launch(arrayOf("*/*")) }, leadingIcon = { Icon(Icons.Outlined.FolderZip, null) })
                 }
             }
         }

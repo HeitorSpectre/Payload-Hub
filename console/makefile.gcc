@@ -1,0 +1,35 @@
+# Built inside 7-Zip's Bundles folder: its formats and decoders, with our own program on top.
+PROG = payloadhub
+
+include ../Format7zF/Arc_gcc.mak
+
+LOCAL_FLAGS = -DZ7_NO_LONG_PATH $(LOCAL_FLAGS_ST)
+CFLAGS_WARN_WALL = -Wall
+
+HUB_OBJS = $(patsubst src/%.cpp,$O/hub_%.o,$(wildcard src/*.cpp))
+
+OBJS = \
+  $(ARC_OBJS) \
+  $O/MyWindows.o \
+  $O/CommandLineParser.o \
+  $O/StdInStream.o \
+  $O/StdOutStream.o \
+  $O/ErrorMsg.o \
+  $O/FileLink.o \
+  $O/FilePathAutoRename.o \
+  $O/FileStreams.o \
+  $O/ArchiveOpenCallback.o \
+  $O/DefaultName.o \
+  $O/ExtractingFilePath.o \
+  $O/LoadCodecs.o \
+  $O/OpenArchive.o \
+  $O/PropIDUtils.o \
+  $O/SetProperties.o \
+  $(HUB_OBJS)
+
+include ../../7zip_gcc.mak
+
+$O/hub_%.o: src/%.cpp $(wildcard src/*.h) | $(O)
+	$(CXX) $(CXXFLAGS) $(HUB_FLAGS) $<
+
+engine: $(filter-out $(HUB_OBJS),$(OBJS))

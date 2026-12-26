@@ -70,7 +70,7 @@ class Packages(private val ctx: Context, private val scope: CoroutineScope, priv
     fun choose(i: Installer) { sheet.value = sheet.value?.copy(chosen = i) }
 
     /** The folder on the console tells OnionHEN from HyperHEN. With both there, the owner picks. */
-    private suspend fun find(c: Console): List<Installer> {
+    suspend fun find(c: Console): List<Installer> {
         val all = installer(c).find()
         if (all.none { it.staged }) return all
         val data = runCatching { link.files.use { f -> f.list("/data").map { it.name } } }.getOrDefault(emptyList())
