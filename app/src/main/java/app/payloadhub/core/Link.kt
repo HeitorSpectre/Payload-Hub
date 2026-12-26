@@ -11,7 +11,10 @@ import java.io.IOException
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.Proxy
 import java.net.Socket
+import java.net.URL
+import java.net.URLConnection
 import java.util.UUID
 import javax.net.SocketFactory
 import kotlinx.coroutines.CoroutineScope
@@ -74,6 +77,13 @@ class Wifi(ctx: Context) {
         override fun createSocket(host: String, port: Int, from: InetAddress, fromPort: Int): Socket = createSocket().apply { bind(InetSocketAddress(from, fromPort)); connect(InetSocketAddress(host, port)) }
         override fun createSocket(host: InetAddress, port: Int): Socket = createSocket().apply { connect(InetSocketAddress(host, port)) }
         override fun createSocket(host: InetAddress, port: Int, from: InetAddress, fromPort: Int): Socket = createSocket().apply { bind(InetSocketAddress(from, fromPort)); connect(InetSocketAddress(host, port)) }
+    }
+
+    /** The same for web requests: behind such a VPN they would all fail, even though plain sockets reach the console. */
+    fun open(url: URL): URLConnection {
+        val n = _network.value ?: return url.openConnection(Proxy.NO_PROXY)
+        val allowed = try { Socket().use { n.bindSocket(it) }; true } catch (_: IOException) { false }
+        return if (allowed) n.openConnection(url, Proxy.NO_PROXY) else url.openConnection(Proxy.NO_PROXY)
     }
 
     init {

@@ -212,7 +212,9 @@
     <string name="update_check">Procurar</string>
     <string name="update_checking">Procurando versão nova…</string>
     <string name="update_latest">Você já tem a versão mais nova</string>
-    <string name="update_failed">Não foi possível acessar o GitHub. Veja a conexão com a internet.</string>
+    <string name="update_failed">Não foi possível acessar o GitHub. Veja a internet e, se você usa, a VPN.</string>
+    <string name="update_refused">O GitHub recusou o pedido (%1$d). Tente mais tarde.</string>
+    <string name="update_browser">Baixar pelo navegador</string>
     <string name="licenses">Licenças de código aberto</string>
     <string name="all_captures">Todas as capturas</string>
     <string name="notify_done">Avisar quando terminar</string>

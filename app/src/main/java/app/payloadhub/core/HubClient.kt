@@ -65,7 +65,7 @@ class HubClient(private val host: String, private val port: Int = PORT, private 
     companion object {
         const val PORT = 8796
         /** The version that comes inside the app. */
-        const val VERSION = 1
+        const val VERSION = 2
         private val json = Json { ignoreUnknownKeys = true; explicitNulls = false; encodeDefaults = true }
     }
 }

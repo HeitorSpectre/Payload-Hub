@@ -31,6 +31,28 @@ try:
     j, left = job("a", "ONIONHEN"); ok("installs with a plain name", j["state"] == "done" and got[0]["name"] == "My_Game__v1_.pkg", json.dumps(j) + str(got)); ok("keeps the files and says so", left and j["kept"] and os.path.exists("/data/OnionHEN/pkgs/My_Game__v1_.pkg"))
     phase[0] = "failed"; j, left = job("b", "ONIONHEN"); ok("refusal is told", j["error"] == "install" and j["pkgs"][0]["error"] == "0x1" and left, json.dumps(j))
     s.shutdown(); s.server_close()
+    # nexHEN, as seen on a real PS5: /data is refused with 0x80B2150F, the same folder as /user/data goes in
+    nex = []; full = [False]
+    class N(H):
+        def do_GET(self):
+            if self.path != "/state": self.send_error(404); return
+            self.out({"items": nex})
+        def do_POST(self):
+            t = json.loads(self.rfile.read(int(self.headers["Content-Length"])))["target"]; good = t.startswith("/user/data/")
+            new = dict(target=t, state="done" if good and not full[0] else "error", pct=100 if good else 0, msg="" if good else "0x80B2150F")
+            # a package that it already knows keeps its number
+            old = next((x for x in nex if x["target"] == t), None)
+            if old: old.update(new)
+            else: nex.append(dict(new, id=len(nex) + 1))
+            self.out({"status": "success"})
+    s = http.server.ThreadingHTTPServer(("127.0.0.1", 19091), N); threading.Thread(target=s.serve_forever, daemon=True).start()
+    shutil.copy(W + "/s/My Game (v1).pkg", "/data/loose.pkg")
+    i = call("/api/jobs", dict(name="n", dest="/data/homebrew", installer="NEXHEN", clean=True, sets=[], pkgs=["/data/loose.pkg"]))["id"]; time.sleep(3)
+    j = next(x for x in call("/api/jobs")["jobs"] if x["id"] == i); ok("nexHEN gets /user/data", j["state"] == "done" and nex[-1]["target"] == "/user/data/loose.pkg" and not os.path.exists("/data/loose.pkg"), json.dumps(j) + str(nex))
+    full[0] = True; shutil.copy(W + "/s/My Game (v1).pkg", "/data/again.pkg")
+    i = call("/api/jobs", dict(name="r", dest="/data/homebrew", installer="NEXHEN", clean=True, sets=[], pkgs=["/data/again.pkg"]))["id"]; time.sleep(3); full[0] = False; call("/api/retry", dict(id=i)); time.sleep(4)
+    j = next(x for x in call("/api/jobs")["jobs"] if x["id"] == i); ok("nexHEN: trying again under the same number", j["state"] == "done" and len(nex) == 2, json.dumps(j) + str(nex))
+    s.shutdown(); s.server_close()
     e = socket.socket(); e.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); e.bind(("127.0.0.1", 19091)); e.listen(8)
     def eta():
         while True:

@@ -43,6 +43,9 @@ bool staged(const std::string &by) { return by == "ONIONHEN" || by == "HYPERHEN"
 bool json(const Answer &a, Json &j) { return a.status == 200 && Json::parse(a.body, j); }
 std::string reason(const Answer &a) { Json j; std::string t = Json::parse(a.body, j) ? j["error"].text() : ""; if (t.empty()) t = a.body.substr(0, 200); return t.empty() ? std::to_string(a.status) : t; }
 
+/** The PS5 refuses to install from /data (0x80B2150F) and takes the same folder as /user/data. nexHEN and etaHEN pass on the path as it comes. */
+std::string systemPath(const std::string &p) { return p.compare(0, 6, "/data/") ? p : "/user" + p; }
+
 /** The newest request of nexHEN or PKG Manager for this package. */
 bool status(const std::string &by, const std::string &path, Json &out, bool &answered) {
   Json j;
@@ -50,7 +53,7 @@ bool status(const std::string &by, const std::string &path, Json &out, bool &ans
   answered = json(m ? http(managerPort(), "GET", "/api/queue", "", "", 10) : http(web(), "GET", "/state", "", "", 10), j) && j[m ? "jobs" : "items"].type == Json::ARR;
   if (!answered) return false;
   bool found = false;
-  for (auto &i : j[m ? "jobs" : "items"].a) if (i[m ? "path" : "target"].text() == path && (!found || i["id"].n > out["id"].n)) { out = i; found = true; }
+  for (auto &i : j[m ? "jobs" : "items"].a) if (i[m ? "path" : "target"].text() == (m ? path : systemPath(path)) && (!found || i["id"].n > out["id"].n)) { out = i; found = true; }
   return found;
 }
 
@@ -140,7 +143,7 @@ void install(const std::string &by, Pkg &p, const std::function<bool()> &tick) {
     int s = dial(web(), 60);
     if (s < 0) return fail("no_installer");
     char c[1024]; ssize_t n = 0;
-    if (sendAll(s, Json::obj().set("url", p.path).dump())) n = recv(s, c, sizeof c, 0);
+    if (sendAll(s, Json::obj().set("url", systemPath(p.path)).dump())) n = recv(s, c, sizeof c, 0);
     close(s);
     Json j;
     if (n <= 0 || !Json::parse(std::string(c, (size_t)n), j)) return fail("no_answer");
@@ -177,7 +180,7 @@ void install(const std::string &by, Pkg &p, const std::function<bool()> &tick) {
   bool m = by == "PKG_MANAGER", answered;
   Json before, now;
   double old = status(by, p.path, before, answered) ? before["id"].n : -1;
-  Answer a = http(m ? managerPort() : web(), "POST", "/api/install", Json::obj().set(m ? "path" : "target", p.path).dump(), "application/json", 30);
+  Answer a = http(m ? managerPort() : web(), "POST", "/api/install", Json::obj().set(m ? "path" : "target", m ? p.path : systemPath(p.path)).dump(), "application/json", 30);
   Json j;
   if (!a.status) return fail("no_installer");
   if (a.status / 100 != 2) return fail(reason(a));
@@ -186,7 +189,7 @@ void install(const std::string &by, Pkg &p, const std::function<bool()> &tick) {
   while (true) {
     if (!tick()) { p.state = "handed"; return; }
     now = Json();
-    bool found = status(by, p.path, now, answered) && now["id"].n > old;
+    bool found = status(by, p.path, now, answered) && (now["id"].n > old || !m); // nexHEN keeps the number of a package that it already knows
     if (found) {
       seen = time(nullptr);
       std::string s = now["state"].text();

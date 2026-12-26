@@ -56,11 +56,11 @@ object Graph {
         transfers = TransferEngine(app, scope, wifi, consoles, prefs)
         gallery = Gallery(app, scope, link)
         payloads = Payloads(app, scope, link)
-        manager = Manager(app, scope, link) { wifi.network.value?.openConnection(it) ?: it.openConnection() }
-        updater = Updater(app, scope, BuildConfig.UPDATES)
+        manager = Manager(app, scope, link) { wifi.open(it) }
+        updater = Updater(app, scope, BuildConfig.UPDATES, "https://github.com/HeitorSpectre/Payload-Hub/releases/latest")
         files = FilesModel(app, scope, link, transfers, prefs)
         packages = Packages(app, scope, link, wifi, transfers, files, prefs)
-        unpacker = Unpacker(app, scope, link, wifi, transfers, files, packages, prefs, Passwords(File(app.filesDir, "passwords.bin"))) { wifi.network.value?.openConnection(it) ?: it.openConnection() }
+        unpacker = Unpacker(app, scope, link, wifi, transfers, files, packages, prefs, Passwords(File(app.filesDir, "passwords.bin"))) { wifi.open(it) }
     }
 }
 

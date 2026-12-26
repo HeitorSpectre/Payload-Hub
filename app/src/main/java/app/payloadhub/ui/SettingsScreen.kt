@@ -107,13 +107,14 @@ fun SettingsScreen(onConsoles: () -> Unit) {
                 is UpdateState.Available -> stringResource(R.string.update_ready, x.update.version) + "  ·  " + size(x.update.size)
                 is UpdateState.Downloading -> stringResource(R.string.getting, (x.progress * 100).toInt())
                 is UpdateState.Ready -> stringResource(R.string.update_ready, x.update.version)
-                is UpdateState.Failed -> stringResource(R.string.update_failed)
+                is UpdateState.Failed -> x.code?.let { stringResource(R.string.update_refused, it) } ?: stringResource(R.string.update_failed)
             }) {
                 FilledTonalButton({ Graph.updater.next() }, enabled = !busy) {
                     Text(stringResource(when (u) { is UpdateState.Available, is UpdateState.Downloading -> R.string.update; is UpdateState.Ready -> R.string.install; is UpdateState.Failed -> R.string.retry; else -> R.string.update_check }))
                 }
             }
             (u as? UpdateState.Downloading)?.let { LinearProgressIndicator({ it.progress }, Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) }
+            if (u is UpdateState.Failed) Line(stringResource(R.string.update_browser), null, Modifier.clickable(role = Role.Button) { runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(Graph.updater.page))) } })
             Line(stringResource(R.string.licenses), null, Modifier.clickable(role = Role.Button) { licenses = true })
         }
     }

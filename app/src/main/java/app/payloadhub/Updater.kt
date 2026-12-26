@@ -22,12 +22,13 @@ sealed interface UpdateState {
     data class Available(val update: Update) : UpdateState
     data class Downloading(val update: Update, val progress: Float) : UpdateState
     data class Ready(val update: Update) : UpdateState
-    data class Failed(val update: Update?) : UpdateState
+    /** [code] is GitHub's answer, or null when it could not be reached. */
+    data class Failed(val update: Update?, val code: Int? = null) : UpdateState
 }
 
 /** The app's own update: look, download and hand the APK to Android's installer. */
-class Updater(private val ctx: Context, private val scope: CoroutineScope, address: String) {
-    private val updates = Updates(address)
+class Updater(private val ctx: Context, private val scope: CoroutineScope, address: String, val page: String) {
+    private val updates = Updates(address, page)
     private val apk = File(ctx.cacheDir, "share/update.apk")
     private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val state: StateFlow<UpdateState> = _state.asStateFlow()
@@ -49,7 +50,7 @@ class Updater(private val ctx: Context, private val scope: CoroutineScope, addre
         scope.launch {
             _state.value = try {
                 withContext(Dispatchers.IO) { updates.check(version) }?.let { UpdateState.Available(it) } ?: UpdateState.Latest
-            } catch (_: IOException) { UpdateState.Failed(null) } catch (_: IllegalArgumentException) { UpdateState.Failed(null) }
+            } catch (e: IOException) { UpdateState.Failed(null, (e as? Updates.Refused)?.code) } catch (_: IllegalArgumentException) { UpdateState.Failed(null) }
         }
     }
 
@@ -59,7 +60,7 @@ class Updater(private val ctx: Context, private val scope: CoroutineScope, addre
             _state.value = try {
                 withContext(Dispatchers.IO) { updates.download(u, apk) { _state.value = UpdateState.Downloading(u, it) } }
                 UpdateState.Ready(u)
-            } catch (_: IOException) { UpdateState.Failed(u) }
+            } catch (e: IOException) { UpdateState.Failed(u, (e as? Updates.Refused)?.code) }
             if (_state.value is UpdateState.Ready) install()
         }
     }

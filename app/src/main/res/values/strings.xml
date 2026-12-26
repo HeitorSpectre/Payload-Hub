@@ -213,7 +213,9 @@
     <string name="update_check">Check</string>
     <string name="update_checking">Looking for a new version…</string>
     <string name="update_latest">You have the latest version</string>
-    <string name="update_failed">Could not reach GitHub. Check the internet connection.</string>
+    <string name="update_failed">Could not reach GitHub. Check the internet connection and, if you use one, the VPN.</string>
+    <string name="update_refused">GitHub refused the request (%1$d). Try again later.</string>
+    <string name="update_browser">Download it in the browser</string>
     <string name="licenses">Open source licenses</string>
     <string name="all_captures">All captures</string>
     <string name="notify_done">Tell me when transfers finish</string>

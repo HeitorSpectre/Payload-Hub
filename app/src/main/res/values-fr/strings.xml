@@ -212,7 +212,9 @@
     <string name="update_check">Rechercher</string>
     <string name="update_checking">Recherche d’une nouvelle version…</string>
     <string name="update_latest">Vous avez la dernière version</string>
-    <string name="update_failed">GitHub est inaccessible. Vérifiez la connexion Internet.</string>
+    <string name="update_failed">GitHub est inaccessible. Vérifiez la connexion Internet et le VPN, si vous en utilisez un.</string>
+    <string name="update_refused">GitHub a refusé la demande (%1$d). Réessayez plus tard.</string>
+    <string name="update_browser">Télécharger dans le navigateur</string>
     <string name="licenses">Licences open source</string>
     <string name="all_captures">Toutes les captures</string>
     <string name="notify_done">Prévenir à la fin des transferts</string>

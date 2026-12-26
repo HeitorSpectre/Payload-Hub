@@ -13,12 +13,37 @@ import kotlinx.serialization.Serializable
 data class Update(val version: String, val url: String, val size: Long, val sha256: String?)
 
 /** Reads the latest release of the app and downloads its APK. Android itself refuses an APK signed by anyone else. */
-class Updates(private val address: String) {
+class Updates(private val address: String, private val page: String? = null) {
     @Serializable private data class Asset(val name: String, val size: Long = 0, val digest: String? = null, @SerialName("browser_download_url") val url: String)
     @Serializable private data class Release(@SerialName("tag_name") val tag: String, val assets: List<Asset> = emptyList())
 
-    /** The newest version, or null when [current] is already it. */
-    fun check(current: String): Update? {
+    /** GitHub answered, but not with what was asked. */
+    class Refused(val code: Int) : IOException("HTTP $code")
+
+    /**
+     * The newest version, or null when [current] is already it. GitHub's API allows few requests per address, and a VPN
+     * shares one address among many people, so the public page of the latest release is the second way.
+     */
+    fun check(current: String): Update? = try { fromApi(current) } catch (e: Exception) {
+        if (page == null || e !is IOException && e !is IllegalArgumentException) throw e
+        try { fromPage(page, current) } catch (_: IOException) { throw e }
+    }
+
+    /** The page of the latest release sends us on to an address that ends in its tag. */
+    private fun fromPage(page: String, current: String): Update? {
+        val c = URL(page).openConnection() as HttpURLConnection
+        c.connectTimeout = 15_000; c.readTimeout = 20_000; c.instanceFollowRedirects = false
+        val tag = try { if (c.responseCode !in 301..308) throw Refused(c.responseCode); c.getHeaderField("Location").orEmpty().substringAfter("/releases/tag/", "").substringBefore('?') } finally { c.disconnect() }
+        if (!Regex("v\\d[\\w.-]*").matches(tag)) throw IOException("No release there")
+        val version = tag.removePrefix("v")
+        if (!newer(version, current)) return null
+        val url = page.removeSuffix("latest") + "download/$tag/Payload-Hub-$version.apk"
+        val size = open(url, head = true) { it.contentLengthLong }
+        if (size <= 0) throw IOException("The release has no APK")
+        return Update(version, url, size, null)
+    }
+
+    private fun fromApi(current: String): Update? {
         val r = json.decodeFromString(Release.serializer(), open(address) { it.inputStream.use { s -> s.readBytes().decodeToString() } })
         val version = r.tag.removePrefix("v")
         if (!newer(version, current)) return null
@@ -61,12 +86,13 @@ class Updates(private val address: String) {
         if (to.length() != u.size || u.sha256 != null && !sum.equals(u.sha256, true)) { to.delete(); throw IOException("The download is damaged") }
     }
 
-    private fun <T> open(url: String, from: Long = 0, read: (HttpURLConnection) -> T): T {
+    private fun <T> open(url: String, from: Long = 0, head: Boolean = false, read: (HttpURLConnection) -> T): T {
         val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = 15_000; c.readTimeout = 20_000
+        if (head) { c.requestMethod = "HEAD"; c.setRequestProperty("Accept-Encoding", "identity") }
         if (from > 0) c.setRequestProperty("Range", "bytes=$from-")
         try {
-            if (c.responseCode != 200 && c.responseCode != 206) throw IOException("HTTP ${c.responseCode}")
+            if (c.responseCode != 200 && c.responseCode != 206) throw Refused(c.responseCode)
             return read(c)
         } finally {
             c.disconnect()

@@ -16,6 +16,8 @@ class PkgTest {
     private val seen = java.util.Collections.synchronizedList(mutableListOf<String>())
     private lateinit var web: ServerSocket
     private var answer: (String) -> Pair<Int, String>? = { null }
+    /** nexHEN takes etaHEN's bare text too, but answers it as a web server, in two pieces. */
+    private var webAnswersText = false
 
     @Before fun up() { web = ServerSocket(0); thread(isDaemon = true) { try { while (true) web.accept().use(::serve) } catch (_: java.io.IOException) {} } }
     @After fun down() = web.close()
@@ -27,6 +29,7 @@ class PkgTest {
         i.mark(1); val first = i.read(); if (first < 0) return; i.reset()
         if (first == '{'.code) {
             val b = ByteArray(1024); val n = i.read(b); val text = String(b, 0, n); seen += text
+            if (webAnswersText) { val r = answer(text)!!.second; s.getOutputStream().apply { write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: ${r.length}\r\nConnection: close\r\n\r\n".toByteArray()); flush(); Thread.sleep(150); write(r.toByteArray()); flush() }; return }
             s.getOutputStream().apply { write((answer(text)?.second ?: "").toByteArray()); flush() }; return
         }
         val request = line(i).substringBeforeLast(' ')
@@ -61,11 +64,12 @@ class PkgTest {
 
     @Test fun nexhen() {
         answer = { when (it) {
-            "GET /state" -> 200 to """{"deleteAfter":false,"items":[{"id":7,"label":"a","target":"/data/nexHEN/pkgs/a.pkg","state":"installing","sent":0,"size":9,"speed":0,"pct":42.7,"msg":""},{"id":8,"target":"/b.pkg","state":"error","pct":0.0,"msg":"No space"}]}"""
+            "GET /state" -> 200 to """{"deleteAfter":false,"items":[{"id":7,"label":"a","target":"/user/data/nexHEN/pkgs/a.pkg","state":"installing","sent":0,"size":9,"speed":0,"pct":42.7,"msg":""},{"id":8,"target":"/b.pkg","state":"error","pct":0.0,"msg":"No space"}]}"""
             "POST /api/install" -> 200 to """{"status":"success","message":"Queued","already_queued":false}"""
             else -> 400 to "Expected an absolute .pkg path" } }
         client().install(Installer.NEXHEN, "/data/nexHEN/pkgs/a \"b\".pkg", 9)
-        assertEquals("""POST /api/install {"target":"/data/nexHEN/pkgs/a \"b\".pkg"}""", seen[0])
+        // the PS5 refuses /data with 0x80B2150F; nexHEN itself calls that place /user/data
+        assertEquals("""POST /api/install {"target":"/user/data/nexHEN/pkgs/a \"b\".pkg"}""", seen[0])
         client().status(Installer.NEXHEN, "/data/nexHEN/pkgs/a.pkg")!!.let { assertEquals(42, it.percent); assertFalse(it.done) }
         client().status(Installer.NEXHEN, "/b.pkg")!!.let { assertTrue(it.failed); assertEquals("No space", it.message) }
         assertNull(client().status(Installer.NEXHEN, "/c.pkg"))
@@ -113,10 +117,22 @@ class PkgTest {
         assertTrue(by.takes("/data/HyperHEN/pkgs/a.pkg")); assertFalse(by.takes("/data/a.pkg")); assertTrue(Installer.PKG_MANAGER.takes("/data/a.pkg"))
     }
 
+    /** Seen on a real PS5: behind a VPN the web request failed, nexHEN was taken for etaHEN and its "yes" was shown as an error. */
+    @Test fun nexhenIsNeverTakenForEtahen() {
+        answer = { if (it == "GET /state") 200 to """{"items":[]}""" else 404 to "" }
+        val blocked = PkgInstaller("127.0.0.1", web.localPort, closed) { throw java.io.IOException("Operation not permitted") }
+        assertEquals(emptyList<Installer>(), blocked.find())
+        webAnswersText = true
+        answer = { 200 to """{ "res" : "0" }""" }
+        client().install(Installer.ETAHEN, "/data/etaHEN/pkgs/a.pkg", 9)
+        answer = { 200 to """{ "res" : "1" }""" }
+        assertEquals("0x00000001", assertThrows(InstallRefused::class.java) { client().install(Installer.ETAHEN, "/x.pkg", 9) }.text)
+    }
+
     @Test fun etahen() {
         answer = { 200 to """{"res":"0"}""" }
         client().install(Installer.ETAHEN, "/data/etaHEN/pkgs/a.pkg", 9)
-        assertEquals("""{"url":"/data/etaHEN/pkgs/a.pkg"}""", seen[0])
+        assertEquals("""{"url":"/user/data/etaHEN/pkgs/a.pkg"}""", seen[0])
         answer = { 200 to """{"res":"-2137849854"}""" }
         assertEquals("0x80930002", assertThrows(InstallRefused::class.java) { client().install(Installer.ETAHEN, "/x.pkg", 9) }.text)
     }

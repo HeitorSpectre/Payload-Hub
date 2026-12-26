@@ -292,7 +292,7 @@ class TransferEngine(private val ctx: Context, private val scope: CoroutineScope
         }
     }
 
-    private fun installer(c: app.payloadhub.core.Console) = PkgInstaller(c.host, sockets = wifi.sockets) { wifi.network.value?.openConnection(it) ?: it.openConnection() }
+    private fun installer(c: app.payloadhub.core.Console) = PkgInstaller(c.host, sockets = wifi.sockets) { wifi.open(it) }
 
     /** Asks the console to install a package that is already there and follows it to the end. */
     private suspend fun install(t: Transfer, i: PkgInstaller, c: app.payloadhub.core.Console, w: Worker): String? {

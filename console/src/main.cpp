@@ -18,7 +18,7 @@
 extern "C" int sceKernelSendNotificationRequest(int, void *, size_t, int);
 #endif
 
-#define VERSION 1
+#define VERSION 2
 #define PORT 8796
 
 void notify(const std::string &text) {

@@ -77,7 +77,7 @@ class Packages(private val ctx: Context, private val scope: CoroutineScope, priv
         return all.filter { i -> !i.staged || Paths.name(Paths.parent(i.folder)) in data }.ifEmpty { all }
     }
 
-    private fun installer(c: Console) = PkgInstaller(c.host, sockets = wifi.sockets) { wifi.network.value?.openConnection(it) ?: it.openConnection() }
+    private fun installer(c: Console) = PkgInstaller(c.host, sockets = wifi.sockets) { wifi.open(it) }
 
     fun confirm(delete: Boolean) {
         val s = sheet.value ?: return
