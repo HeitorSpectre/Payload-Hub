@@ -8,6 +8,8 @@ import java.io.OutputStream
 
 /** Files on the phone, kept behind an interface so the transfer rules can be tested without Android. */
 interface LocalFiles {
+    /** The real size now, or null when it cannot be known. What Android lists can be older than the file. */
+    fun size(uri: String): Long?
     fun open(uri: String, offset: Long): InputStream
     /** Bytes already written to the file of an unfinished download. */
     fun written(uri: String): Long
@@ -35,7 +37,7 @@ class TransferRunner(private val connect: () -> FtpClient, private val local: Lo
     fun run(t: Transfer, progress: (Long) -> Unit) {
         try {
             when (t.kind) {
-                Kind.UPLOAD -> toConsole(t, progress, { t.size }, { local.open(t.src, it) })
+                Kind.UPLOAD -> toConsole(t, progress, { local.size(t.src) ?: t.size }, { local.open(t.src, it) })
                 Kind.COPY -> {
                     val source = client()
                     toConsole(t, progress, { source.size(t.src) ?: throw IOException("No such file") }, { source.read(t.src, it) })
@@ -63,7 +65,7 @@ class TransferRunner(private val connect: () -> FtpClient, private val local: Lo
         val sent = pump(input, out, from, progress)
         out.close()
         input.close()
-        if (sent != t.size) throw SourceChanged()
+        if (sent != t.size || size() != t.size) throw SourceChanged()
         val stored = c.size(part)
         if (stored != t.size) throw IOException("Size check failed: $stored of ${t.size}")
         c.rename(part, t.dst)

@@ -12,5 +12,5 @@ grep -q __SCE__ "$SEVENZIP/CPP/7zip/Crypto/MyAes.cpp" || sed -i 's/(__clang_majo
 grep -q __SCE__ "$SEVENZIP/C/Sha512.c" || sed -i 's/(Z7_LLVM_CLANG_VERSION  >= 170001)/& \&\& !defined(__SCE__)/' "$SEVENZIP/C/Sha512.c" "$SEVENZIP/C/Sha512Opt.c"
 cd "$D"
 J=${JOBS:-2}
-if [ "$1" = ps5 ]; then make -f makefile.gcc -j$J O=_ps5 HUB_FLAGS=-std=c++17 CC="$PS5_PAYLOAD_SDK/bin/prospero-clang" CXX="$PS5_PAYLOAD_SDK/bin/prospero-clang++"; mkdir -p "$HERE/out"; cp _ps5/payloadhub "$HERE/out/payloadhub.elf"
+if [ "$1" = ps5 ]; then make -f makefile.gcc -j$J O=_ps5 HUB_FLAGS=-std=c++17 LIB2="-lpthread -ldl -lSceAppInstUtil" CC="$PS5_PAYLOAD_SDK/bin/prospero-clang" CXX="$PS5_PAYLOAD_SDK/bin/prospero-clang++"; mkdir -p "$HERE/out"; cp _ps5/payloadhub "$HERE/out/payloadhub.elf"
 else make -f makefile.gcc -j$J O=_linux HUB_FLAGS=-std=c++17; fi

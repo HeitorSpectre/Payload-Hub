@@ -50,7 +50,7 @@ object Fail {
     const val NETWORK = "network"; const val MISSING = "missing"; const val CHANGED = "changed"
     const val CONSOLE_FULL = "console-full"; const val PHONE_FULL = "phone-full"; const val NO_CONSOLE = "no-console"
     const val PHONE_FILE = "phone-file"; const val IMAGE = "image"
-    const val NO_INSTALLER = "no-installer"; const val UNKNOWN_INSTALL = "unknown-install"
+    const val NO_INSTALLER = "no-installer"; const val UNKNOWN_INSTALL = "unknown-install"; const val GAME = "game"
 }
 
 @Serializable
@@ -62,6 +62,8 @@ class AndroidFiles(private val ctx: Context) : LocalFiles {
         return if (u.scheme == "file") ParcelFileDescriptor.open(File(u.path!!), ParcelFileDescriptor.parseMode(mode) or if (mode == "rw") ParcelFileDescriptor.MODE_CREATE else 0)
         else ctx.contentResolver.openFileDescriptor(u, mode) ?: throw FileNotFoundException(uri)
     }
+
+    override fun size(uri: String): Long? = fd(uri, "r").use { it.statSize }.takeIf { it >= 0 }
 
     override fun open(uri: String, offset: Long): InputStream {
         val s = ParcelFileDescriptor.AutoCloseInputStream(fd(uri, "r"))
@@ -136,7 +138,13 @@ class TransferEngine(private val ctx: Context, private val scope: CoroutineScope
 
     fun setParallel(n: Int) { _parallel.value = n.coerceIn(1, 3); save(); while (workers.size > _parallel.value) requeueLowest() ; pump() }
 
-    fun pause(id: Long) { update(id) { if (it.active) it.copy(state = State.PAUSED) else it }; stop(id); pump() }
+    fun pause(id: Long) { update(id) { if (it.active) it.copy(state = State.PAUSED) else it }; stop(id); follow(id); pump() }
+    /** Updates and extras go where their game goes. */
+    private fun follow(id: Long) {
+        val t = _items.value.find { it.id == id } ?: return
+        _items.value = if (t.state == State.DONE) Queue.release(_items.value, t) else Queue.hold(_items.value, t)
+        save()
+    }
     fun resume(id: Long) { update(id) { if (it.state == State.PAUSED || it.state == State.FAILED) again(it) else it }; pump() }
     fun pauseAll() { _items.value.filter { it.active }.forEach { t -> update(t.id) { it.copy(state = State.PAUSED) }; stop(t.id) } }
     fun resumeAll() { _items.value = _items.value.map { if (it.state == State.PAUSED || it.state == State.FAILED) again(it) else it }; save(); pump() }
@@ -248,7 +256,7 @@ class TransferEngine(private val ctx: Context, private val scope: CoroutineScope
                 withContext(Dispatchers.IO) {
                     val c = consoles.find(t.consoleId) ?: return@withContext Fail.NO_CONSOLE
                     val ready = prepare(t.copy(done = w.done.get()))
-                    if (ready.localUri != t.localUri) withContext(Dispatchers.Main) { update(id) { it.copy(localUri = ready.localUri) } }
+                    if (ready.localUri != t.localUri || ready.size != t.size) withContext(Dispatchers.Main) { update(id) { it.copy(localUri = ready.localUri, size = ready.size) } }
                     val runner = TransferRunner({ FtpClient(c.host, c.ftpPort, wifi.sockets).connect() }, local)
                     w.runner = runner
                     w.movedAt = SystemClock.elapsedRealtime()
@@ -335,6 +343,7 @@ class TransferEngine(private val ctx: Context, private val scope: CoroutineScope
         _speeds.value -= id
         update(id) { it.copy(installing = false, state = if (error == null) State.DONE else State.FAILED, error = error, done = if (error == null) it.size else w.done.get()) }
         val t = _items.value.find { it.id == id }
+        follow(id)
         if (t != null) ended.tryEmit(t)
         if (t != null && error == null) {
             if (t.kind != Kind.DOWNLOAD) changed.tryEmit(Paths.parent(t.dst))
@@ -359,6 +368,7 @@ class TransferEngine(private val ctx: Context, private val scope: CoroutineScope
     private class BadImage : IOException()
 
     private fun prepare(t: Transfer): Transfer {
+        if (t.kind == Kind.UPLOAD && !t.sent) return t.copy(size = local.size(t.src) ?: t.size)
         if (t.kind != Kind.DOWNLOAD) return t
         if (StatFs(Environment.getExternalStorageDirectory().path).availableBytes < t.size - t.done + 50_000_000) throw PhoneFull()
         if (t.localUri != null && stillThere(t.localUri)) return t

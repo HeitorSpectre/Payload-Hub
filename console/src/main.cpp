@@ -1,4 +1,5 @@
 // Payload Hub's helper on the console: extracts compressed files and installs what is inside.
+#include "content.h"
 #include "files.h"
 #include "installer.h"
 #include "jobs.h"
@@ -18,7 +19,7 @@
 extern "C" int sceKernelSendNotificationRequest(int, void *, size_t, int);
 #endif
 
-#define VERSION 2
+#define VERSION 3
 #define PORT 8796
 
 void notify(const std::string &text) {
@@ -67,6 +68,8 @@ void serve(int s) {
   if (path == "/api/retry") return answer(s, jobs::retry(id, o));
   if (path == "/api/cancel") return answer(s, jobs::cancel(id));
   if (path == "/api/remove") return answer(s, jobs::remove(id));
+  // an installation could be writing to the same game
+  if (path == "/api/uninstall") return answer(s, jobs::busy() ? "busy" : content::remove(o["title"].text(), o["kind"].text(), o["dir"].text()));
   if (path == "/api/quit") {
     if (jobs::busy()) return answer(s, "busy");
     answer(s, "");

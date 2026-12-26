@@ -182,4 +182,15 @@ class PkgTest {
         assertEquals(3L, Queue.next(listOf(t(1, State.RUNNING), t(2, State.QUEUED), t(3, State.QUEUED, install = false)))!!.id)
         assertEquals(2L, Queue.next(listOf(t(1, State.RUNNING, batch = 9), t(2, State.QUEUED)))!!.id)
     }
+
+    @Test fun anUpdateWaitsForAGameThatFailed() {
+        fun t(id: Long, s: State, game: String = "CUSA00001", base: Boolean = false, batch: Long = 1) = Transfer(id, "c", Kind.UPLOAD, "n", "s", "d", 1, state = s, install = true, batch = batch, game = game, base = base)
+        val game = t(1, State.FAILED, base = true)
+        val held = Queue.hold(listOf(game, t(2, State.QUEUED), t(3, State.QUEUED, "CUSA00002"), t(4, State.QUEUED, batch = 9), t(5, State.QUEUED, ""), t(6, State.DONE)), game)
+        assertEquals(listOf(State.FAILED, State.FAILED, State.QUEUED, State.QUEUED, State.QUEUED, State.DONE), held.map { it.state }); assertEquals(Fail.GAME, held[1].error)
+        assertEquals("an update that failed holds nothing", State.QUEUED, Queue.hold(listOf(t(2, State.QUEUED)), t(1, State.FAILED))[0].state)
+        val done = game.copy(state = State.DONE)
+        assertEquals(State.QUEUED, Queue.release(held, done)[1].state)
+        assertEquals("another error stays", State.FAILED, Queue.release(listOf(t(2, State.FAILED).copy(error = "x")), done)[0].state)
+    }
 }

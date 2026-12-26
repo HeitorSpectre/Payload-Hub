@@ -36,9 +36,11 @@ class Packages(private val ctx: Context, private val scope: CoroutineScope, priv
         uris.map { u ->
             files.keep(u)
             val (name, size) = files.info(u) ?: return@map null
+            var real = 0L
             val info = runCatching {
                 ctx.contentResolver.openFileDescriptor(u, "r")!!.use { fd ->
                     ParcelFileDescriptor.AutoCloseInputStream(fd).channel.let { c ->
+                        real = c.size()
                         Pkg.read(Locale.getDefault().toLanguageTag()) { at, n ->
                             val b = java.nio.ByteBuffer.allocate(n)
                             while (b.hasRemaining() && c.read(b, at + b.position()) > 0) Unit
@@ -47,7 +49,7 @@ class Packages(private val ctx: Context, private val scope: CoroutineScope, priv
                     }
                 }
             }.getOrNull() ?: return@map null
-            Package(name, size, u.toString(), false, info)
+            Package(name, if (real > 0) real else size, u.toString(), false, info)
         }
     }
 
@@ -86,6 +88,7 @@ class Packages(private val ctx: Context, private val scope: CoroutineScope, priv
         dismiss()
         if (s.packages.any { !it.onConsole }) if (installer.frees) prefs.set { it.copy(pkgDelete = delete) }
         scope.launch {
+            val game = { p: Package -> p.info?.contentId?.substring(7, 16).orEmpty() }
             try {
                 val taken = if (s.packages.all { it.onConsole }) mutableSetOf() else link.files.use { c ->
                     for (d in listOf(Paths.parent(installer.folder), installer.folder)) try { c.mkdir(d) } catch (e: FtpError) { if (!e.exists) throw e }
@@ -94,10 +97,10 @@ class Packages(private val ctx: Context, private val scope: CoroutineScope, priv
                 val batch = transfers.newId()
                 transfers.add(s.packages.map { p ->
                     val label = p.info?.title?.let { t -> if (p.info.kind == PkgKind.GAME || p.info.version == null) t else "$t ${p.info.version}" } ?: p.name
-                    if (p.onConsole) Transfer(transfers.newId(), console.id, Kind.INSTALL, label, p.src, p.src, p.size, done = p.size, batch = batch, install = true, sent = true, installer = installer, deleteAfter = delete && installer.frees)
+                    if (p.onConsole) Transfer(transfers.newId(), console.id, Kind.INSTALL, label, p.src, p.src, p.size, done = p.size, batch = batch, install = true, sent = true, installer = installer, deleteAfter = delete && installer.frees, game = game(p), base = p.info?.kind == PkgKind.GAME)
                     else {
                         val name = (if (installer.staged) Pkg.strictName(p.name, taken) else Paths.free(Pkg.safeName(p.name), taken)).also { taken += it }
-                        Transfer(transfers.newId(), console.id, Kind.UPLOAD, label, p.src, Paths.join(installer.folder, name), p.size, batch = batch, install = true, installer = installer, deleteAfter = delete && installer.frees)
+                        Transfer(transfers.newId(), console.id, Kind.UPLOAD, label, p.src, Paths.join(installer.folder, name), p.size, batch = batch, install = true, installer = installer, deleteAfter = delete && installer.frees, game = game(p), base = p.info?.kind == PkgKind.GAME)
                     }
                 })
                 files.messages.emit(R.string.added_to_queue to listOf(s.packages.size))

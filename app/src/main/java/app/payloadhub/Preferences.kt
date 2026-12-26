@@ -37,6 +37,8 @@ data class Settings(
     val pkgDelete: Boolean = true,
     val unpackClean: Boolean = true,
     val unpackPlace: String = "/data/homebrew",
+    /** The owner knows what looking for updates sends to Sony. */
+    val askedSony: Boolean = false,
 )
 
 class Preferences(private val ctx: Context) {

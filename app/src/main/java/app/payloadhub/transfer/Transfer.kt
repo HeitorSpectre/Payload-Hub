@@ -48,6 +48,9 @@ data class Transfer(
     val confirmed: Boolean = false,
     /** Frees the space of the package once the console confirms it is installed. */
     val deleteAfter: Boolean = false,
+    /** The game that a package belongs to (CUSA00000), and whether it is the game itself. */
+    val game: String = "",
+    val base: Boolean = false,
 ) {
     val active get() = state == State.QUEUED || state == State.RUNNING
 }
@@ -55,4 +58,10 @@ data class Transfer(
 object Queue {
     /** Highest priority first, then the order in which they were added. A game goes before its own update, so packages chosen together wait for each other. */
     fun next(all: List<Transfer>): Transfer? = all.filter { t -> t.state == State.QUEUED && (!t.install || all.none { it.install && it.batch == t.batch && it.id < t.id && it.active }) }.minWithOrNull(compareBy({ it.priority }, { it.id }))
+
+    private fun needs(t: Transfer, game: Transfer) = game.base && !t.base && t.install && t.game.isNotEmpty() && t.game == game.game && t.batch == game.batch
+    /** The game stopped before it was installed: its update and extras cannot go in, so they wait. */
+    fun hold(all: List<Transfer>, game: Transfer) = all.map { if (needs(it, game) && it.state == State.QUEUED) it.copy(state = State.FAILED, error = Fail.GAME) else it }
+    /** The game is there now. */
+    fun release(all: List<Transfer>, game: Transfer) = all.map { if (needs(it, game) && it.state == State.FAILED && it.error == Fail.GAME) it.copy(state = State.QUEUED, error = null) else it }
 }

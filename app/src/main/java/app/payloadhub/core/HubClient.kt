@@ -25,6 +25,7 @@ class HubRefused(val reason: String) : IOException(reason)
 }
 @Serializable private data class Jobs(val jobs: List<HubJob>)
 @Serializable private data class Reply(val ok: Boolean = false, val error: String = "", val id: String = "")
+@Serializable private data class Uninstall(val title: String, val kind: String, val dir: String)
 @Serializable private data class About(val id: String, val password: String? = null, val early: Boolean? = null, val installer: String? = null, val passwords: List<String>? = null)
 
 /** Talks to the program that extracts and installs on the console. */
@@ -37,6 +38,9 @@ class HubClient(private val host: String, private val port: Int = PORT, private 
     fun retry(id: String, early: Boolean, passwords: List<String>) { post("/api/retry", about(About(id, early = early, passwords = passwords))) }
     fun cancel(id: String) { post("/api/cancel", about(About(id))) }
     fun remove(id: String) { post("/api/remove", about(About(id))) }
+
+    /** Removes the update of a game, or the extra content in [dir]. */
+    fun uninstall(title: String, dir: String?) { post("/api/uninstall", json.encodeToString(Uninstall.serializer(), Uninstall(title, if (dir == null) "patch" else "dlc", dir.orEmpty()))) }
 
     private fun about(a: About) = json.encodeToString(About.serializer(), a)
     private fun post(path: String, body: String): Reply {
@@ -65,7 +69,7 @@ class HubClient(private val host: String, private val port: Int = PORT, private 
     companion object {
         const val PORT = 8796
         /** The version that comes inside the app. */
-        const val VERSION = 2
+        const val VERSION = 3
         private val json = Json { ignoreUnknownKeys = true; explicitNulls = false; encodeDefaults = true }
     }
 }

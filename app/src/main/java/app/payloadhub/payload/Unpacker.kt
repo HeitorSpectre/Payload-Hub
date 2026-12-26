@@ -206,8 +206,11 @@ class Unpacker(private val ctx: Context, private val scope: CoroutineScope, priv
         }
     }
 
+    /** Starts the helper when it is needed and asks it for something. Says what went wrong, and answers false. */
+    suspend fun helper(c: Console, block: HubClient.() -> Unit): Boolean { var done = false; say { start(c); withContext(Dispatchers.IO) { client(c).block() }; done = true }; return done }
+
     private suspend fun say(block: suspend () -> Unit) = try { block() }
-        catch (e: HubRefused) { files.messages.emit(R.string.console_said to listOf(e.reason)) }
+        catch (e: HubRefused) { files.messages.emit(when (e.reason) { "running" -> R.string.close_game to emptyList(); "busy" -> R.string.console_busy to emptyList(); "missing" -> R.string.already_gone to emptyList(); else -> R.string.console_said to listOf(e.reason) }) }
         catch (_: NoLoader) { files.messages.emit(R.string.unpack_no_loader to emptyList()) }
         catch (e: FtpError) { files.messages.emit(R.string.console_said to listOf(e.text)) }
         catch (_: IOException) { files.messages.emit(R.string.lost_connection to emptyList()) }

@@ -17,6 +17,7 @@ class CoreTest {
     private val bytes = ByteArray(700_000) { (it * 31 + it / 251).toByte() }
 
     private val local = object : LocalFiles {
+        override fun size(uri: String) = File(uri).length()
         override fun open(uri: String, offset: Long) = File(uri).inputStream().apply { skipNBytes(offset) }
         override fun written(uri: String) = File(uri).length()
         override fun append(uri: String, offset: Long): OutputStream {
@@ -114,6 +115,16 @@ class CoreTest {
         runner().run(t(Kind.UPLOAD, f.path, "/e", 0)) {}; assertEquals(0, File(ftp.root, "e").length()); assertTrue(File(ftp.root, "e").exists())
         File(ftp.root, "a.bin").writeBytes(bytes)
         assertThrows(SourceChanged::class.java) { runner().run(t(Kind.DOWNLOAD, "/a.bin", "", 10).copy(localUri = File(phone, "z").path)) {} }
+    }
+
+    @Test fun aFileThatGrowsWhileItIsSentIsNotAccepted() {
+        val f = File(phone, "g").apply { writeBytes(bytes) }; var grown = false
+        assertThrows(SourceChanged::class.java) { runner().run(t(Kind.UPLOAD, f.path, "/g.bin")) { if (!grown) { grown = true; f.appendBytes(ByteArray(9)) } } }
+        assertFalse(File(ftp.root, "g.bin").exists())
+        // with its new size it goes on from where it was
+        val starts = mutableListOf<Long>()
+        runner().run(t(Kind.UPLOAD, f.path, "/g.bin", f.length()).copy(done = bytes.size.toLong())) { starts += it }
+        assertArrayEquals(f.readBytes(), File(ftp.root, "g.bin").readBytes()); assertTrue("${starts[0]}", starts[0] > bytes.size - 100_000)
     }
 
     @Test fun frozenConnectionEndsInATimeout() {

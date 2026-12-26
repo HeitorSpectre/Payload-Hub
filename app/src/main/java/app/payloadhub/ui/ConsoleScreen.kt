@@ -41,7 +41,7 @@ fun WindowInsets.Companion.isImeVisibleCompat() = isImeVisible
 
 /** The console's light bar: off, blue while it looks for the PS5, white when connected, amber while files move. */
 @Composable
-fun LinkBar(onClick: () -> Unit) {
+fun LinkBar(onSettings: () -> Unit, onClick: () -> Unit) {
     val link by Graph.link.state.collectAsStateWithLifecycle()
     val list by Graph.consoles.state.collectAsStateWithLifecycle()
     val speeds by Graph.transfers.speeds.collectAsStateWithLifecycle()
@@ -69,6 +69,7 @@ fun LinkBar(onClick: () -> Unit) {
             }
             if (link.status == Status.OFFLINE) IconBtn(Icons.Outlined.Refresh, stringResource(R.string.retry)) { Graph.link.retry() }
             IconBtn(Icons.Outlined.UnfoldMore, stringResource(R.string.consoles), onClick = onClick)
+            IconBtn(Icons.Outlined.Settings, stringResource(R.string.settings), onClick = onSettings)
         }
         Box(Modifier.fillMaxWidth().height(3.dp).alpha(pulse).background(color))
     }

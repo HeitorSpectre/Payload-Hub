@@ -70,6 +70,7 @@ private fun reason(e: String?) = reason(LocalContext.current, e)
 fun reason(ctx: android.content.Context, e: String?): String = when (e) {
     null, Fail.NETWORK -> ctx.getString(R.string.err_network)
     Fail.MISSING -> ctx.getString(R.string.err_missing)
+    Fail.GAME -> ctx.getString(R.string.pkg_skipped)
     Fail.CHANGED -> ctx.getString(R.string.err_changed)
     Fail.CONSOLE_FULL -> ctx.getString(R.string.err_console_full)
     Fail.PHONE_FULL -> ctx.getString(R.string.err_phone_full)

@@ -8,6 +8,7 @@ import app.payloadhub.core.Consoles
 import app.payloadhub.core.Link
 import app.payloadhub.core.Wifi
 import app.payloadhub.files.FilesModel
+import app.payloadhub.games.Library
 import app.payloadhub.media.Gallery
 import app.payloadhub.payload.Manager
 import app.payloadhub.payload.Packages
@@ -45,6 +46,7 @@ object Graph {
     lateinit var manager: Manager private set
     lateinit var packages: Packages private set
     lateinit var unpacker: Unpacker private set
+    lateinit var library: Library private set
     lateinit var updater: Updater private set
 
     fun start(app: Application) {
@@ -61,6 +63,7 @@ object Graph {
         files = FilesModel(app, scope, link, transfers, prefs)
         packages = Packages(app, scope, link, wifi, transfers, files, prefs)
         unpacker = Unpacker(app, scope, link, wifi, transfers, files, packages, prefs, Passwords(File(app.filesDir, "passwords.bin"))) { wifi.open(it) }
+        library = Library(app, scope, link, transfers, files, unpacker)
     }
 }
 

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- the console only speaks plain HTTP and FTP on the home network -->
+    <base-config cleartextTrafficPermitted="true"/>
+    <!-- Sony signs the update server of the PS5 with its own certificate -->
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="false">sgst.prod.dl.playstation.net</domain>
+        <trust-anchors><certificates src="@raw/sony_root"/></trust-anchors>
+    </domain-config>
+</network-security-config>

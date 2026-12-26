@@ -54,7 +54,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-enum class Tab { PAYLOADS, MEDIA, FILES, QUEUE, SETTINGS }
+enum class Tab { PAYLOADS, GAMES, MEDIA, FILES, QUEUE, SETTINGS }
 
 @Composable
 private fun Root() {
@@ -93,14 +93,14 @@ private fun Root() {
     InstallDialog()
     UnpackDialog()
     Scaffold(
-        topBar = { LinkBar { focus.clearFocus(); consoles = true } },
+        topBar = { LinkBar({ focus.clearFocus(); tab = Tab.SETTINGS }) { focus.clearFocus(); consoles = true } },
         snackbarHost = { SnackbarHost(snack) },
         bottomBar = {
             // the keyboard needs the room more than the tabs do
             if (!WindowInsets.isImeVisibleCompat()) NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
                 listOf(
-                    Triple(Tab.PAYLOADS, Icons.Outlined.RocketLaunch, R.string.payloads), Triple(Tab.MEDIA, Icons.Outlined.PhotoLibrary, R.string.media),
-                    Triple(Tab.FILES, Icons.Outlined.Folder, R.string.files), Triple(Tab.QUEUE, Icons.Outlined.SwapVert, R.string.queue_short), Triple(Tab.SETTINGS, Icons.Outlined.Settings, R.string.settings),
+                    Triple(Tab.PAYLOADS, Icons.Outlined.RocketLaunch, R.string.payloads), Triple(Tab.GAMES, Icons.Outlined.SportsEsports, R.string.games), Triple(Tab.MEDIA, Icons.Outlined.PhotoLibrary, R.string.media),
+                    Triple(Tab.FILES, Icons.Outlined.Folder, R.string.files), Triple(Tab.QUEUE, Icons.Outlined.SwapVert, R.string.queue_short),
                 ).forEach { (t, icon, label) ->
                     NavigationBarItem(tab == t, { focus.clearFocus(); tab = t }, { BadgedBox({ if (t == Tab.QUEUE && waiting > 0) Badge { Text("$waiting") } }) { Icon(icon, null) } },
                         label = {
@@ -117,6 +117,7 @@ private fun Root() {
             holder.SaveableStateProvider(tab) {
                 when (tab) {
                     Tab.PAYLOADS -> PayloadScreen(snack)
+                    Tab.GAMES -> GamesScreen()
                     Tab.MEDIA -> MediaScreen(snack) { viewing = it }
                     Tab.FILES -> FilesScreen { tab = Tab.PAYLOADS }
                     Tab.QUEUE -> QueueScreen()
