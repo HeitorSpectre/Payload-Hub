@@ -127,6 +127,17 @@ class CoreTest {
         assertArrayEquals(f.readBytes(), File(ftp.root, "g.bin").readBytes()); assertTrue("${starts[0]}", starts[0] > bytes.size - 100_000)
     }
 
+    @Test fun aConnectionInUseDoesNotOutliveItsConsole() = kotlinx.coroutines.runBlocking {
+        val other = FakeFtp(tmp.newFolder("other")); File(other.root, "b").writeText("b"); File(ftp.root, "a").writeText("a")
+        try {
+            var port = ftp.port
+            val pool = FtpPool(1) { FtpClient("127.0.0.1", port).connect() }
+            // the owner picks another console while the first one is still being read
+            pool.use { port = other.port; pool.clear() }
+            assertEquals(listOf("b"), pool.use { c -> c.list("/").map { it.name } })
+        } finally { other.close() }
+    }
+
     @Test fun frozenConnectionEndsInATimeout() {
         File(ftp.root, "a.bin").writeBytes(bytes); ftp.freezeAfter = 100_000
         val c = client(700)

@@ -41,7 +41,10 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 
 @Serializable
-data class Console(val id: String, val name: String, val host: String, val ftpPort: Int = 2121, val elfPort: Int = 9021)
+data class Console(val id: String, val name: String, val host: String, val ftpPort: Int = 2121, val elfPort: Int = 9021) {
+    /** Changes when the app starts talking to another machine. */
+    val key get() = "$id $host $ftpPort"
+}
 
 @Serializable
 data class ConsoleList(val all: List<Console> = emptyList(), val selected: String? = null) {
@@ -147,6 +150,8 @@ class FtpPool(private val max: Int, private val make: () -> FtpClient) {
     private class Idle(val c: FtpClient, val since: Long)
     private val idle = ArrayDeque<Idle>()
     private val gate = Semaphore(max)
+    /** Goes up when the console changes, so a connection still in use then is never given to the next one. */
+    @Volatile private var era = 0
 
     /** Cancelling the caller closes the connection, so a stuck read never holds the screen. */
     suspend fun <T> use(block: (FtpClient) -> T): T = gate.withPermit { run(block) }
@@ -157,17 +162,18 @@ class FtpPool(private val max: Int, private val make: () -> FtpClient) {
     private suspend fun <T> run(block: (FtpClient) -> T): T = coroutineScope {
         var client: FtpClient? = null
         var finished = false
+        val born = era
         val guard = launch(Dispatchers.Unconfined, CoroutineStart.UNDISPATCHED) {
             try { awaitCancellation() } finally { if (!finished) client?.close() }
         }
         try {
             withContext(Dispatchers.IO) {
                 val c = take().also { client = it }
-                block(c).also { finished = true; give(c) }
+                block(c).also { finished = true; give(c, born) }
             }
         } catch (e: FtpError) {
             finished = true
-            client?.let(::give)
+            client?.let { give(it, born) }
             throw e
         } finally {
             if (!finished) client?.close()
@@ -185,12 +191,13 @@ class FtpPool(private val max: Int, private val make: () -> FtpClient) {
         }
     }
 
-    private fun give(c: FtpClient) { if (!c.broken) synchronized(idle) { idle.addLast(Idle(c, System.currentTimeMillis())) } }
-    fun clear() = synchronized(idle) { idle.forEach { it.c.close() }; idle.clear() }
+    private fun give(c: FtpClient, born: Int) { if (!c.broken && !synchronized(idle) { (born == era).also { if (it) idle.addLast(Idle(c, System.currentTimeMillis())) } }) c.close() }
+    fun clear() = synchronized(idle) { era++; idle.forEach { it.c.close() }; idle.clear() }
 }
 
 enum class Status { NONE, CONNECTING, ONLINE, OFFLINE }
-data class LinkState(val status: Status = Status.NONE, val elf: Boolean? = null)
+/** [console] is the key of the console this is about: two consoles can both be online. */
+data class LinkState(val status: Status = Status.NONE, val elf: Boolean? = null, val console: String? = null)
 
 /** Watches the selected console while the app is on screen. */
 class Link(scope: CoroutineScope, private val wifi: Wifi, private val consoles: Consoles) {
@@ -210,17 +217,17 @@ class Link(scope: CoroutineScope, private val wifi: Wifi, private val consoles: 
                 files.clear(); media.clear()
                 if (c == null) { _state.value = LinkState(); return@collectLatest }
                 if (!v) return@collectLatest
-                if (_state.value.status != Status.ONLINE) _state.value = LinkState(Status.CONNECTING)
+                if (_state.value.status != Status.ONLINE || _state.value.console != c.key) _state.value = LinkState(Status.CONNECTING, console = c.key)
                 var fails = 0
                 while (true) {
                     val ok = try { files.use { it.noop() }; true } catch (_: IOException) { false }
                     if (ok) {
                         fails = 0
                         val was = _state.value
-                        _state.value = LinkState(Status.ONLINE, was.elf)
-                        if (was.elf != true) _state.value = LinkState(Status.ONLINE, elf(c))
+                        _state.value = LinkState(Status.ONLINE, was.elf, c.key)
+                        if (was.elf != true) _state.value = LinkState(Status.ONLINE, elf(c), c.key)
                     } else if (++fails >= 2 || _state.value.status != Status.ONLINE) {
-                        _state.value = LinkState(Status.OFFLINE, elf(c)) // payloads can still be sent without the FTP
+                        _state.value = LinkState(Status.OFFLINE, elf(c), c.key) // payloads can still be sent without the FTP
                     }
                     withTimeoutOrNull(if (ok) 10_000 else 4_000) { poke.receive() }
                 }
@@ -230,7 +237,7 @@ class Link(scope: CoroutineScope, private val wifi: Wifi, private val consoles: 
 
     private suspend fun elf(c: Console) = withContext(Dispatchers.IO) { wifi.elfAlive(c.host, c.elfPort) }
 
-    fun retry() { if (_state.value.status == Status.OFFLINE) _state.value = LinkState(Status.CONNECTING); poke.trySend(Unit) }
+    fun retry() { if (_state.value.status == Status.OFFLINE) _state.value = LinkState(Status.CONNECTING, console = _state.value.console); poke.trySend(Unit) }
     fun elfAnswered(ok: Boolean) { _state.value = _state.value.copy(elf = ok) }
     val sockets get() = wifi.sockets
     val console get() = consoles.current

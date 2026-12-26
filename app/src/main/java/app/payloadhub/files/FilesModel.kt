@@ -65,8 +65,13 @@ class FilesModel(private val ctx: Context, private val scope: CoroutineScope, pr
     init {
         scope.launch { transfers.changed.collect { if (it == _state.value.path) refresh() else cache.remove(it) } }
         scope.launch {
-            link.state.map { it.status to link.console?.id }.distinctUntilChanged().collect { (s, id) ->
-                if (id != owner) { owner = id; cache.clear(); _state.value = FilesState(prefs.now.startFolder, sort = _state.value.sort, descending = _state.value.descending) }
+            link.state.map { it.status to it.console }.distinctUntilChanged().collect { (s, id) ->
+                if (id != owner) {
+                    // what was being done belongs to the other console
+                    if (owner != null) work?.cancel()
+                    loading?.cancel(); owner = id; cache.clear()
+                    _state.value = FilesState(prefs.now.startFolder, sort = _state.value.sort, descending = _state.value.descending)
+                }
                 if (s == Status.ONLINE) refresh()
             }
         }

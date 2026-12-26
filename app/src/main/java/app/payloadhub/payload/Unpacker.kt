@@ -64,7 +64,10 @@ class Unpacker(private val ctx: Context, private val scope: CoroutineScope, priv
 
     init {
         scope.launch {
-            combine(link.state.map { it.status }.distinctUntilChanged(), link.visible) { s, v -> s to v }.collectLatest { (s, v) ->
+            var owner: String? = null
+            combine(link.state.map { it.status to it.console }.distinctUntilChanged(), link.visible) { s, v -> s to v }.collectLatest { (l, v) ->
+                val (s, console) = l
+                if (console != owner) { owner = console; _jobs.value = emptyList() }
                 if (s != Status.ONLINE) { _jobs.value = emptyList(); return@collectLatest }
                 if (!v) return@collectLatest
                 while (true) {

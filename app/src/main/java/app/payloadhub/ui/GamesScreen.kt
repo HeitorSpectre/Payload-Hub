@@ -53,7 +53,7 @@ fun GamesScreen() {
     var picks by rememberSaveable { mutableStateOf(emptyList<Pick>()) }
     var words by rememberSaveable { mutableStateOf("") }
     val list = rememberLazyListState()
-    LaunchedEffect(link.status) { if (link.status == Status.ONLINE) m.refresh() }
+    LaunchedEffect(link.status, link.console) { m.enter(link.status == Status.ONLINE) }
     BackHandler(open != null) { open = null }
     s.titles.find { it.id == open }?.let { GamePage(it, s) { open = null }; return }
 

@@ -134,7 +134,7 @@ fun MediaScreen(snack: SnackbarHostState, open: (String) -> Unit) {
     val grid = key(game) { rememberLazyGridState() }
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
-    LaunchedEffect(link.status) { if (link.status == Status.ONLINE) g.refresh() }
+    LaunchedEffect(link.status, link.console) { g.enter(link.status == Status.ONLINE) }
     val byKind = remember(s.items, kind) { if (kind == 0) s.items else s.items.filter { it.video == (kind == 2) } }
     val shown = remember(byKind, game) { if (game.isNullOrEmpty()) byKind else byKind.filter { it.title == game } }
     val chosen = shown.filter { it.path in picked }

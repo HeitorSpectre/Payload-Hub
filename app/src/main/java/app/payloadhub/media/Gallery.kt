@@ -83,6 +83,13 @@ class Gallery(private val ctx: Context, private val scope: CoroutineScope, priva
     private fun dir(name: String) = File(ctx.cacheDir, name).apply { mkdirs() }
     private fun hash(s: String) = MessageDigest.getInstance("SHA-1").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
 
+    /** Forgets the other console at once, even when this one does not answer. */
+    fun enter(online: Boolean) {
+        val c = link.console ?: return
+        if (consoleId != c.id) { job?.cancel(); job = null; consoleId = c.id; _state.value = GalleryState(); _games.value = emptyMap() }
+        if (online) refresh()
+    }
+
     fun refresh() {
         val c = link.console ?: return
         if (consoleId != c.id) { job?.cancel(); job = null; consoleId = c.id; _state.value = GalleryState(); _games.value = emptyMap() }

@@ -56,6 +56,13 @@ class Library(private val ctx: Context, private val scope: CoroutineScope, priva
     private fun store(id: String) = Store(File(ctx.filesDir, "library-$id.json"), Shelf.serializer(), Shelf())
     private suspend fun keep() { val s = _state.value; val id = consoleId ?: return; withContext(Dispatchers.IO) { store(id).write(Shelf(s.titles, s.checks)) } }
 
+    /** Forgets the other console at once, even when this one does not answer. */
+    fun enter(online: Boolean) {
+        val c = link.console ?: return
+        if (consoleId != c.id) { job?.cancel(); job = null; consoleId = c.id; asking?.cancel(); covers.evictAll(); _state.value = LibraryState() }
+        if (online) refresh()
+    }
+
     fun refresh() {
         val c = link.console ?: return
         if (consoleId != c.id) { job?.cancel(); job = null; asking?.cancel(); consoleId = c.id; covers.evictAll(); _state.value = LibraryState() }
