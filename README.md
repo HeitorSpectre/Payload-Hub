@@ -27,9 +27,12 @@ Keep the phone and the PS5 on the same Wi-Fi.
 <td align="center" width="33%"><img src="docs/manager.png" alt="Payload Manager screen"><br><b>3. Payload Manager</b><br>Drag to reorder, change delays, install and update.</td>
 </tr>
 <tr>
-<td align="center"><img src="docs/media.png" alt="Media tab"><br><b>4. Screenshots and videos</b><br>Tap a game to see its captures.</td>
-<td align="center"><img src="docs/files.png" alt="Files tab"><br><b>5. Files</b><br>Hold a file to copy, move, rename or delete it. Tap + to send files, install a PKG or have the PS5 extract and install compressed games (installing needs nexHEN, etaHEN, OnionHEN, HyperHEN or PKG Manager on the PS5).</td>
-<td align="center"><img src="docs/queue.png" alt="Queue tab"><br><b>6. Queue</b><br>Transfers carry on in the background.</td>
+<td align="center"><img src="docs/games.png" alt="Games tab"><br><b>4. Games</b><br>See every installed game. Tap one to look for updates, save a copy of the update or delete updates and DLC.</td>
+<td align="center"><img src="docs/media.png" alt="Media tab"><br><b>5. Screenshots and videos</b><br>Tap a game to see its captures.</td>
+<td align="center"><img src="docs/files.png" alt="Files tab"><br><b>6. Files</b><br>Hold a file to copy, move, rename or delete it. Tap + to send files, install a PKG or have the PS5 extract and install compressed games (installing needs nexHEN, etaHEN, OnionHEN, HyperHEN or PKG Manager on the PS5).</td>
+</tr>
+<tr>
+<td align="center" colspan="3"><img width="33%" src="docs/queue.png" alt="Queue tab"><br><b>7. Queue</b><br>Transfers carry on in the background.</td>
 </tr>
 </table>
 
