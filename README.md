@@ -8,6 +8,7 @@ A file manager, payload sender and media viewer for the jailbroken PS5, in one A
 
 [![Stars](https://img.shields.io/github/stars/HeitorSpectre/Payload-Hub?style=flat-square&color=3E7BFF)](https://github.com/HeitorSpectre/Payload-Hub/stargazers)
 [![Release](https://img.shields.io/github/v/release/HeitorSpectre/Payload-Hub?style=flat-square&color=3E7BFF)](https://github.com/HeitorSpectre/Payload-Hub/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/HeitorSpectre/Payload-Hub/total?style=flat-square&color=3E7BFF)](https://github.com/HeitorSpectre/Payload-Hub/releases)
 ![Android](https://img.shields.io/badge/Android-10%2B-3E7BFF?style=flat-square)
 [![License](https://img.shields.io/badge/license-GPL--3.0-3E7BFF?style=flat-square)](LICENSE)
 
