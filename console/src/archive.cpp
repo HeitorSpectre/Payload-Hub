@@ -108,7 +108,7 @@ public:
   const std::vector<Entry> *items = nullptr;
   std::string dir, password;
   Progress progress;
-  bool trying = false;
+  bool trying = false, proven = false;
   uint64_t total = 0, done = 0, decoded = 0;
   Out out;
   int current = -1;
@@ -165,7 +165,7 @@ Z7_COM7F_IMF(Taker::SetOperationResult(Int32 r)) {
     case NOperationResult::kWrongPassword: result = password.empty() ? PASSWORD : WRONG; break;
     case NOperationResult::kUnsupportedMethod: result = UNSUPPORTED; break;
     case NOperationResult::kUnavailable: case NOperationResult::kUnexpectedEnd: result = MISSING_PART; break;
-    default: result = locked ? (password.empty() ? PASSWORD : WRONG) : DAMAGED;
+    default: result = locked && !proven ? (password.empty() ? PASSWORD : WRONG) : DAMAGED;
   }
   return E_FAIL; // one bad file is enough: nothing of this set may be installed
 }
@@ -222,6 +222,7 @@ struct Opened {
     UInt32 n = 0;
     if (arc.Archive->GetNumberOfItems(&n) != S_OK) return DAMAGED;
     info = Info();
+    info.proven = ask.asked && !password.empty(); // the list of files is locked too, and it opened
     items.resize(n);
     for (UInt32 i = 0; i < n; i++) {
       Entry &e = items[i];
@@ -258,7 +259,7 @@ struct Opened {
     if (h == S_OK || t->out.full) return OK;
     if (h == E_OUTOFMEMORY) return MEMORY;
     if (t->asked && t->password.empty()) return PASSWORD;
-    return t->asked ? WRONG : DAMAGED;
+    return t->asked && !t->proven ? WRONG : DAMAGED;
   }
 };
 
@@ -289,17 +290,18 @@ Result check(const std::string &first, const std::string &password, Info &info, 
     Taker *t = new Taker;
     CMyComPtr<IArchiveExtractCallback> keep = t;
     t->password = password;
-    t->trying = true;
+    t->trying = true; t->proven = info.proven;
     t->progress = [&](uint64_t, uint64_t, const std::string &) { return !alive || alive(); };
     UInt32 n = (UInt32)best;
     r = a.take(t, &n, 1);
     // stored files give no error until their very end, but a package always starts the same way
     if (r == OK && t->out.full && !t->out.head.empty() && files::ends(a.items[(size_t)best].path, ".pkg") && !packageHead(t->out.head)) return WRONG;
+    if (r == OK && !t->out.full) info.proven = true;
     return r;
   } catch (std::bad_alloc &) { return MEMORY; } catch (...) { return DAMAGED; }
 }
 
-Result extract(const std::string &first, const std::string &password, const std::string &dir, const Progress &progress) {
+Result extract(const std::string &first, const std::string &password, const std::string &dir, bool proven, const Progress &progress) {
   try {
     Opened a;
     Info info;
@@ -307,7 +309,7 @@ Result extract(const std::string &first, const std::string &password, const std:
     if (r != OK) return r;
     Taker *t = new Taker;
     CMyComPtr<IArchiveExtractCallback> keep = t;
-    t->password = password; t->dir = dir; t->progress = progress; t->total = info.sizeKnown ? info.unpacked : 0;
+    t->password = password; t->proven = proven; t->dir = dir; t->progress = progress; t->total = info.sizeKnown ? info.unpacked : 0;
     if (!files::mkdirs(dir)) return errno == ENOSPC ? SPACE : WRITE_ERROR;
     return a.take(t, nullptr, (UInt32)(Int32)-1);
   } catch (std::bad_alloc &) { return MEMORY; } catch (...) { return DAMAGED; }

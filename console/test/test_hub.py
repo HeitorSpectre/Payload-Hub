@@ -103,6 +103,10 @@ try:
     # damaged data
     z(d("dm") + "/g.7z", ".", cwd=x); f = only("dm"); b = bytearray(open(f[0], "rb").read()); b[len(b) // 2] ^= 255; put(f[0], bytes(b))
     r = order(f); j = wait(r["id"]); ok("damaged file is refused and kept", j["error"] == "damaged" and only("dm") == f and not log, json.dumps(j)); call("/api/remove", dict(id=r["id"])); ok("removing cleans the work folder", not workdir())
+    # damaged behind the right password: it must not ask for another one
+    z("-pabc", "-mhe=on", d("dl") + "/g.7z", ".", cwd=x); f = only("dl"); b = bytearray(open(f[0], "rb").read()); b[len(b) // 2] ^= 255; put(f[0], bytes(b))
+    r = order(f, passwords=["bad"]); j = wait(r["id"]); ok("damaged and locked: a wrong password is still a password", j["state"] == "password", json.dumps(j))
+    call("/api/password", dict(id=r["id"], password="abc")); time.sleep(.2); j = wait(r["id"]); ok("damaged and locked: the right one says damaged", j["state"] == "failed" and j["error"] == "damaged" and only("dl") == f and not log, json.dumps(j)); call("/api/remove", dict(id=r["id"]))
     # one inside another, with tar.gz too
     n = d("src3"); z("-pabc", "-v300k", n + "/in.7z", ".", cwd=x); z("-pabc", d("nest") + "/out.7z", ".", cwd=n); r = order(only("nest"), passwords=["abc"]); j = wait(r["id"]); ok("compressed inside compressed", j["state"] == "done" and len(log) == 4, json.dumps(j))
     subprocess.run(["tar", "czf", d("tgz") + "/g.tar.gz", "."], cwd=x, check=True); r = order(only("tgz")); j = wait(r["id"]); ok("tar.gz", j["state"] == "done" and len(log) == 4, json.dumps(j))

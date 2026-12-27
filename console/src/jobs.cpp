@@ -88,7 +88,7 @@ void unpack(const P &j, const std::string &first, const std::string &dir) {
     if (room >= 0 && info.unpacked + info.largest + (256ull << 20) > (uint64_t)room) throw Stop{"space", std::to_string(info.unpacked + info.largest + (256ull << 20)) + "/" + std::to_string(room)};
     files::removeAll(dir);
     { std::lock_guard<std::mutex> g(lock); j->stage = "extracting"; j->total = info.sizeKnown ? info.unpacked : 0; j->done = 0; }
-    r = archive::extract(first, tries[i], dir, [&](uint64_t d, uint64_t t, const std::string &) { std::lock_guard<std::mutex> g(lock); j->done = d; if (t) j->total = t; return !j->cancel; });
+    r = archive::extract(first, tries[i], dir, info.proven, [&](uint64_t d, uint64_t t, const std::string &) { std::lock_guard<std::mutex> g(lock); j->done = d; if (t) j->total = t; return !j->cancel; });
     if (r == archive::OK) { std::lock_guard<std::mutex> g(lock); if (!tries[i].empty()) j->used = tries[i]; return; }
     files::removeAll(dir);
     if (r == archive::WRONG || r == archive::PASSWORD) { locked = true; continue; }
@@ -213,7 +213,7 @@ void *loop(void *) {
     catch (std::exception &e) { state = "failed"; error = "internal"; arg = e.what(); }
     change([&] { j->state = j->cancel && state != "done" ? "canceled" : state; j->error = error; j->arg = arg; j->stage.clear(); j->current.clear(); if (state == "done") j->passwords.clear(); });
     std::string say = j->notes[state == "done" && j->kept ? "kept" : state].text();
-    if (state != "canceled") notify("Payload Hub\n" + j->name + "\n" + (say.empty() ? state : say));
+    if (state != "canceled") notify("Payload Hub\n" + (state == "password" ? arg : j->name) + "\n" + (say.empty() ? state : say));
   }
   return nullptr;
 }

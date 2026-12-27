@@ -5,12 +5,7 @@
 #include <cstring>
 #include <mutex>
 #ifdef __SCE__
-extern "C" {
-int sceAppInstUtilInitialize(void);
-int sceAppInstUtilAppUnInstallPat(const char *title);
-// the system reads all 32 bytes of the folder name
-int sceAppInstUtilAppUnInstallAddcont(const char *title, const char dir[32]);
-}
+#include <dlfcn.h>
 #endif
 
 namespace {
@@ -35,10 +30,22 @@ bool running(const std::string &title) {
 int uninstall(const std::string &title, bool patch, const std::string &dir, const std::string &path) {
 #ifdef __SCE__
   (void)path;
+  // opened only when it is needed: linked in, a console that refuses it would not start this program at all
+  static int (*start)() = nullptr, (*pat)(const char *) = nullptr, (*addcont)(const char *, const char *) = nullptr;
   static bool ready = false;
-  if (!ready) { int e = sceAppInstUtilInitialize(); if (e) return e; ready = true; }
+  if (!ready) {
+    static void *lib = nullptr;
+    if (!lib && !(lib = dlopen("libSceAppInstUtil.sprx", RTLD_LAZY))) return -1;
+    start = (int (*)())dlsym(lib, "sceAppInstUtilInitialize");
+    pat = (int (*)(const char *))dlsym(lib, "sceAppInstUtilAppUnInstallPat");
+    addcont = (int (*)(const char *, const char *))dlsym(lib, "sceAppInstUtilAppUnInstallAddcont");
+    if (!start || !pat || !addcont) return -1;
+    if (int e = start()) return e;
+    ready = true;
+  }
+  // the system reads all 32 bytes of the folder name
   char d[32]; memset(d, 0, sizeof d); memcpy(d, dir.data(), dir.size());
-  return patch ? sceAppInstUtilAppUnInstallPat(title.c_str()) : sceAppInstUtilAppUnInstallAddcont(title.c_str(), d);
+  return patch ? pat(title.c_str()) : addcont(title.c_str(), d);
 #else
   (void)title; (void)patch; (void)dir;
   if (const char *e = getenv("HUB_UNINSTALL_ERROR")) return (int)strtoul(e, nullptr, 0);
